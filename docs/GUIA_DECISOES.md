@@ -71,7 +71,7 @@ desafio-rag/
 ├── .python-version
 ├── requirements.txt        # exportado do uv, para a banca rodar com pip
 ├── README.md               # onde colocar os insumos e como rodar
-├── main.py                 # executa P0→P5 e escreve saidas.md
+├── main.py                 # executa P0→P5
 ├── src/
 │   ├── __init__.py
 │   ├── config.py           # DATA_DIR, K, THRESHOLD, STOPWORDS_PT, mensagens
@@ -81,7 +81,6 @@ desafio-rag/
 │   ├── busca.py            # P3 — buscar()
 │   ├── resposta.py         # P4 — responder(), formatar_saida()
 │   ├── avaliacao.py        # P5
-│   ├── relatorio.py        # tabela markdown + escrita do saidas.md
 │   └── stretch_bm25.py     # Stretch B
 ├── notebooks/
 │   └── exploracao.ipynb    # importa de src/, não duplica lógica
@@ -89,7 +88,7 @@ desafio-rag/
 │   ├── corpus/
 │   ├── metadados.csv
 │   └── perguntas_gabarito.csv
-├── saidas.md               # gerado
+├── saidas.md               # montado à mão
 └── reflexao.md
 ```
 
@@ -117,11 +116,6 @@ Zip final: `Desafio_Bootcamp_SEP26_SeuNome.zip` com código, `pyproject.toml`, `
 ### ADR-002 — Ambiente com uv · Aceito
 - **Decisão:** uv com `pyproject.toml` + `uv.lock`; `requires-python = ">=3.10"`. Exportar `requirements.txt` para quem avaliar sem uv.
 - **Consequência:** o README documenta os dois caminhos: `uv run main.py` e `pip install -r requirements.txt && python main.py`.
-
-### ADR-003 — saidas.md gerado pelo código · Aceito
-- **Decisão:** `main.py` escreve o `saidas.md` com as evidências de P0–P5 (e do Stretch). As tabelas são geradas por uma função própria em `relatorio.py` (sem `tabulate`, que não é permitido).
-- **Motivo:** mudar threshold ou stopwords atualiza todas as evidências; evita tabela desatualizada.
-- **Consequência:** textos de justificativa (threshold, análise de erro) ficam em `config.py` ou em constantes de texto, e são revisados manualmente no fim.
 
 ### ADR-004 — Convenções · Aceito
 - Nomes em português, coerentes com o enunciado (`buscar`, `responder`, `df_chunks`).
@@ -274,7 +268,7 @@ Zip final: `Desafio_Bootcamp_SEP26_SeuNome.zip` com código, `pyproject.toml`, `
 - [ ] Tabela comparativa, Hit@1/Hit@3 dos dois métodos, conclusão
 
 ### Entrega
-- [ ] `uv run main.py` roda do zero sem intervenção e regenera o `saidas.md`
+- [ ] `uv run main.py` roda do zero sem intervenção
 - [ ] `requirements.txt` exportado e testado com pip
 - [ ] README com instruções
 - [ ] `reflexao.md` entre 150 e 300 palavras, respondendo às 3 perguntas
@@ -291,7 +285,7 @@ Zip final: `Desafio_Bootcamp_SEP26_SeuNome.zip` com código, `pyproject.toml`, `
 | 24/09 (qui) | Tira-dúvidas 10:00–11:30; P2 + experimentos de pré-processamento |
 | 25/09 (sex) | P3; iniciar a varredura do threshold |
 | 26–27/09 | **P4 completa** (threshold é a parte difícil, não deixar para segunda) |
-| 28/09 (seg) | P5, geração do saidas.md; Stretch B se possível |
+| 28/09 (seg) | P5, montagem do saidas.md; Stretch B se possível |
 | 29/09 (ter) | Reflexão, revisão, teste do zip do zero, envio |
 
 ---

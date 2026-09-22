@@ -2,7 +2,8 @@
 
 from pathlib import Path
 
-DATA_DIR = Path("Insumos")
+# Relativo a raiz do projeto (nao ao cwd), para funcionar tambem a partir de notebooks/.
+DATA_DIR = Path(__file__).resolve().parent.parent / "Insumos"
 CORPUS_DIR = DATA_DIR / "corpus"
 METADADOS_CSV = DATA_DIR / "metadados.csv"
 GABARITO_CSV = DATA_DIR / "perguntas_gabarito.csv"

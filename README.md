@@ -33,7 +33,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-`main.py` executa as partes P0 a P5 e escreve `saidas.md` com as evidências.
+`main.py` executa as partes P0 a P5. O `saidas.md` é montado à mão com as evidências.
 
 ## Estrutura
 
@@ -47,7 +47,6 @@ src/
 ├── busca.py            # P3 - buscar()
 ├── resposta.py         # P4 - responder() / formatar_saida()
 ├── avaliacao.py        # P5 - avaliar()
-├── relatorio.py         # tabelas markdown para saidas.md
 └── stretch_bm25.py      # Stretch B (BM25)
 notebooks/
 └── exploracao.ipynb    # experimentos de pre-processamento (importa de src/)
