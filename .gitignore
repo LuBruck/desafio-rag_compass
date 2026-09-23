@@ -14,3 +14,9 @@ wheels/
 
 # Insumos: fornecidos pela banca, nao versionar (nao entra no zip de entrega)
 /Insumos/
+
+duvidas.md
+
+#Claude
+.claude
+CLAUDE.md

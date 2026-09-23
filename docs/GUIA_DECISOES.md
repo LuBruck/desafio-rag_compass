@@ -222,12 +222,12 @@ Zip final: `Desafio_Bootcamp_SEP26_SeuNome.zip` com código, `pyproject.toml`, `
 ## 5. Checklist por parte
 
 ### P0 — Setup e leitura
-- [ ] Projeto uv criado, dependências adicionadas, Git iniciado
-- [ ] Insumos em `insumos/` (fora do versionamento do zip)
-- [ ] `carregar_documentos()` lê o CSV e os 12 `.md` em utf-8
-- [ ] Asserts: 12 docs; 11 `vigente` + 1 `revogada`; arquivos batem com o CSV
-- [ ] Coluna `n_palavras`
-- [ ] Evidência: tabela `doc_id | status | n_palavras` + observação sobre "revogada"
+- [x] Projeto uv criado, dependências adicionadas, Git iniciado
+- [x] Insumos em `insumos/` (fora do versionamento do zip)
+- [x] `carregar_documentos()` lê o CSV e os 12 `.md` em utf-8
+- [x] Asserts: 12 docs; 11 `vigente` + 1 `revogada`; arquivos batem com o CSV
+- [x] Coluna `n_palavras`
+- [x] Evidência: tabela `doc_id | status | n_palavras` + observação sobre "revogada"
 
 ### P1 — Chunking
 - [ ] `gerar_chunks()` com regex `^##` multiline
