@@ -43,7 +43,16 @@ doc_id |titulo|secao|status|texto|n_palavras
 |POL-001|Política de Onboarding|Objetivo|vigente|Esta política define as etapas dos primeiros 30 dias de um novo colaborador na Horizonte Tech.|16|
 
 ## Parte 2 — Indexação
+Forma da matriz: (46, 344)
 
+
+Pré-processamento: lowercase + remoção de acentos (strip_accents='unicode') aplicados pelo TfidfVectorizer, para não distinguir 'política'/'Política' ou 'férias'/'ferias'.
+
+Texto indexado = titulo + secao + texto concatenados (ADR-008, opção c): título e seção carregam palavras-chave do documento (nome da política, nome da seção) que ajudam a discriminar chunks parecidos entre si; usar só o texto puro do chunk perde esse contexto estrutural na hora do ranqueamento.
+
+Stopwords (ADR-009) = STOP_MINIMA (artigos/preposições/conjunções do português + pronomes/termos comuns em pergunta) + domínio ('politica','empresa'), testado no notebook contra STOP_MINIMA sozinha e STOP_AMPLA (~110 termos); 'politica' e 'empresa' aparecem em quase todo chunk do corpus e não discriminam documento nenhum, então foram promovidas de domínio para stopword. Congelada em STOPWORDS_PT (config.py).
+
+Importante: esse pré-processamento vale só para a etapa de busca (TF-IDF). A resposta devolvida ao usuário usa df_chunks['texto'] original, sem lowercase, sem remoção de acento e sem concatenação — texto do chunk intacto, como exige o requisito de resposta extrativa.
 ## Parte 3 — Busca
 
 ## Parte 4 — Resposta e threshold

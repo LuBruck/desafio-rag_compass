@@ -230,17 +230,17 @@ Zip final: `Desafio_Bootcamp_SEP26_SeuNome.zip` com código, `pyproject.toml`, `
 - [x] Evidência: tabela `doc_id | status | n_palavras` + observação sobre "revogada"
 
 ### P1 — Chunking
-- [ ] `gerar_chunks()` com regex `^##` multiline
-- [ ] Preâmbulo (título + `Empresa:`) descartado
-- [ ] `.strip()` em seção e corpo; nenhum chunk vazio
-- [ ] Colunas `doc_id, titulo, secao, status, texto` (+ `n_palavras`)
-- [ ] Evidência: total, por documento, um chunk completo, estatísticas de tamanho com comentário
+- [x] `gerar_chunks()` com regex `^##` multiline
+- [x] Preâmbulo (título + `Empresa:`) descartado
+- [x] `.strip()` em seção e corpo; nenhum chunk vazio
+- [x] Colunas `doc_id, titulo, secao, status, texto` (+ `n_palavras`)
+- [x] Evidência: total, por documento, um chunk completo, estatísticas de tamanho com comentário
 
 ### P2 — Indexação
-- [ ] `construir_indice()` com texto indexado configurável (ADR-008)
-- [ ] Lista `STOPWORDS_PT` normalizada, sem "nao"
-- [ ] Experimento no notebook: configurações (a/b/c) × listas de stopwords → Hit@1, score da P10, margem
-- [ ] Configuração final congelada em `config.py`
+- [x] `construir_indice()` com texto indexado configurável (ADR-008)
+- [x] Lista `STOPWORDS_PT` normalizada, sem "nao"
+- [x] Experimento no notebook: configurações (a/b/c) × listas de stopwords → Hit@1, score da P10, margem
+- [x] Configuração final congelada em `config.py`
 - [ ] Evidência: forma da matriz, vocabulário, frase de pré-processamento com motivo
 
 ### P3 — Busca
