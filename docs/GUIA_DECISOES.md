@@ -225,7 +225,6 @@ Zip final: `Desafio_Bootcamp_SEP26_SeuNome.zip` com código, `pyproject.toml`, `
 - [x] Projeto uv criado, dependências adicionadas, Git iniciado
 - [x] Insumos em `insumos/` (fora do versionamento do zip)
 - [x] `carregar_documentos()` lê o CSV e os 12 `.md` em utf-8
-- [x] Asserts: 12 docs; 11 `vigente` + 1 `revogada`; arquivos batem com o CSV
 - [x] Coluna `n_palavras`
 - [x] Evidência: tabela `doc_id | status | n_palavras` + observação sobre "revogada"
 

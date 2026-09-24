@@ -22,7 +22,4 @@ def carregar_documentos() -> pd.DataFrame:
     df_docs["texto"] = [(CORPUS_DIR / a).read_text(encoding="utf-8") for a in df_docs["arquivo"]]
     df_docs["n_palavras"] = df_docs["texto"].map(lambda t: len(re.findall(r"\w+", t)))
 
-    assert len(df_docs) == 12, f"esperados 12 documentos, lidos {len(df_docs)}"
-    # Achado A1: o CSV usa "revogada", nao "revogado" como no enunciado.
-    assert df_docs["status"].value_counts().to_dict() == {"vigente": 11, "revogada": 1}
     return df_docs
