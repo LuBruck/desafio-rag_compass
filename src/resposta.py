@@ -3,6 +3,15 @@
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 
+from src.busca import buscar
+from src.config import (
+    FONTE_NENHUMA,
+    MSG_NAO_ENCONTRADO,
+    STATUS_ENCONTRADO,
+    STATUS_NAO_ENCONTRADO,
+    THRESHOLD,
+)
+
 
 def responder(
     pergunta: str,
@@ -10,13 +19,47 @@ def responder(
     vetorizador: TfidfVectorizer,
     matriz_chunks: object,
 ) -> dict:
-    """Busca o chunk top-1 e monta o dict de resposta.
+    """Busca o chunk top-1 vigente e monta o dict de resposta aplicando o THRESHOLD.
 
     Retorna dict com: pergunta, resposta, fonte, score, status.
     """
-    raise NotImplementedError
+    assert pergunta.strip(), "pergunta vazia"
+
+    top1 = buscar(pergunta, df_chunks, vetorizador, matriz_chunks, k=1)
+    assert len(top1) == 1
+
+    linha = top1.iloc[0]
+    score = float(linha["score"])
+
+    if score >= THRESHOLD:
+        resposta = linha["texto"]
+        fonte = f"{linha['doc_id']} | {linha['titulo']} | Seção: {linha['secao']}"
+        status = STATUS_ENCONTRADO
+    else:
+        resposta = MSG_NAO_ENCONTRADO
+        fonte = FONTE_NENHUMA
+        status = STATUS_NAO_ENCONTRADO
+
+    return {
+        "pergunta": pergunta,
+        "resposta": resposta,
+        "fonte": fonte,
+        "score": score,
+        "status": status,
+    }
 
 
 def formatar_saida(resposta: dict) -> str:
     """Formata o dict de responder() nos 5 campos do modelo de saida acessivel."""
-    raise NotImplementedError
+    assert set(resposta) == {"pergunta", "resposta", "fonte", "score", "status"}
+    assert resposta["status"] in (STATUS_ENCONTRADO, STATUS_NAO_ENCONTRADO)
+
+    return "\n".join(
+        [
+            f"PERGUNTA: {resposta['pergunta']}",
+            f"RESPOSTA: {resposta['resposta']}",
+            f"FONTE: {resposta['fonte']}",
+            f"SCORE: {resposta['score']:.2f}",
+            f"STATUS: {resposta['status']}",
+        ]
+    )

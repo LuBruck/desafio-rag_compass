@@ -46,11 +46,8 @@ doc_id |titulo|secao|status|texto|n_palavras
 
 **Pré-processamento:** lowercase + remoção de acentos (strip_accents='unicode') aplicados pelo TfidfVectorizer, para não distinguir 'política'/'Política' ou 'férias'/'ferias'.
 
-Texto indexado = titulo + secao + texto concatenados (ADR-008, opção c): título e seção carregam palavras-chave do documento (nome da política, nome da seção) que ajudam a discriminar chunks parecidos entre si; usar só o texto puro do chunk perde esse contexto estrutural na hora do ranqueamento.
+Texto indexado = titulo + secao + texto concatenados (ADR-008, opção c): título e seção carregam palavras-chave do documento (nome da política, nome da seção) que ajudam a discriminar chunks parecidos entre si; usar só o texto puro do chunk perde esse contexto estrutural na hora do ranqueamento. Stopwords (ADR-009) = STOP_MINIMA (artigos/preposições/conjunções do português + pronomes/termos comuns em pergunta) + domínio ('politica','empresa'), testado no notebook.
 
-Stopwords (ADR-009) = STOP_MINIMA (artigos/preposições/conjunções do português + pronomes/termos comuns em pergunta) + domínio ('politica','empresa'), testado no notebook contra STOP_MINIMA sozinha e STOP_AMPLA (~110 termos); 'politica' e 'empresa' aparecem em quase todo chunk do corpus e não discriminam documento nenhum, então foram promovidas de domínio para stopword. Congelada em STOPWORDS_PT (config.py).
-
-Importante: esse pré-processamento vale só para a etapa de busca (TF-IDF). A resposta devolvida ao usuário usa df_chunks['texto'] original, sem lowercase, sem remoção de acento e sem concatenação — texto do chunk intacto, como exige o requisito de resposta extrativa.
 ## Parte 3 — Busca
 
 **Para P01, P02 e P10, a lista dos 3 chunks retornados com doc_id, seção e score (duas casas decimais).**
@@ -71,5 +68,23 @@ Importante: esse pré-processamento vale só para a etapa de busca (TF-IDF). A r
   POL-001    | Primeira semana                          | score=0.00
   POL-001    | Primeiro mês                             | score=0.00
 ## Parte 4 — Resposta e threshold
+
+**THRESHOLD** = 0.33
+
+**Justificativa:** a varredura 0.00–0.60 mostra faixa válida de 0.01 a 0.33 (as 9 perguntas positivas respondidas e a P10 barrada em toda essa faixa); escolhido o maior valor da faixa, colado no menor score positivo (P05 = 0.3309), por viés conservador — em RH, responder errado com confiança é pior que encaminhar para Pessoas e Cultura.
+
+**Saída P02:**
+PERGUNTA: Quantos dias por semana posso trabalhar de forma remota?
+RESPOSTA: O colaborador pode trabalhar de forma remota em até 3 dias por semana. Os dias presenciais obrigatórios são terça-feira e quinta-feira.
+FONTE: POL-005 | Política de Trabalho Híbrido (versão 2) | Seção: Regra de trabalho remoto
+SCORE: 0.47
+STATUS: encontrado
+
+**Saída P10:**
+PERGUNTA: Qual é a política de estacionamento da empresa?
+RESPOSTA: Não encontrei essa informação nas políticas vigentes. Procure a área de Pessoas e Cultura.
+FONTE: nenhuma
+SCORE: 0.00
+STATUS: nao_encontrado
 
 ## Parte 5 — Avaliação

@@ -9,7 +9,7 @@ METADADOS_CSV = DATA_DIR / "metadados.csv"
 GABARITO_CSV = DATA_DIR / "perguntas_gabarito.csv"
 
 K = 3
-THRESHOLD = 0.0  # TODO: definir na varredura da P4 (ADR-014)
+THRESHOLD = 0.33
 
 # ADR-009: lista fechada apos o experimento de pre-processamento da P2.
 STOPWORDS_PT: list[str] = [
