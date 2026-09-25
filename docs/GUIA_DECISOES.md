@@ -278,9 +278,9 @@ Zip final: `Desafio_Bootcamp_SEP26_SeuNome.zip` com código, `pyproject.toml`, `
 - [ ] Análise de erro (até 5 linhas): causa + correção testável
 
 ### Stretch B
-- [ ] BM25 com o mesmo analisador
-- [ ] Threshold próprio por varredura
-- [ ] Tabela comparativa, Hit@1/Hit@3 dos dois métodos, conclusão
+- [x] BM25 com o mesmo analisador
+- [x] Threshold próprio por varredura
+- [x] Tabela comparativa, Hit@1/Hit@3 dos dois métodos, conclusão
 
 ### Entrega
 - [ ] `uv run main.py` roda do zero sem intervenção
