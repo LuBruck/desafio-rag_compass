@@ -88,3 +88,22 @@ SCORE: 0.00
 STATUS: nao_encontrado
 
 ## Parte 5 — Avaliação
+
+|pergunta_id|doc_esperado|doc_retornado_1|score|status|acerto
+| ---- | ---- | ---- | ---- | ---- | ---- |
+|P01|POL-002|POL-002|0.54|encontrado|sim
+|P02|POL-005|POL-005|0.47|encontrado|sim
+|P03|POL-003|POL-003|0.67|encontrado|sim
+|P04|POL-006|POL-006|0.53|encontrado|sim
+|P05|POL-009|POL-009|0.33|encontrado|sim
+|P06|POL-007|POL-007|0.65|encontrado|sim
+|P07|POL-008|POL-008|0.43|encontrado|sim
+|P08|POL-009|POL-009|0.53|encontrado|sim
+|P09|POL-010|POL-010|0.57|encontrado|sim
+|P10|nao_encontrado|nenhuma|0.00|nao_encontrado|sim
+
+**Hit@1** = 1.00 (9/9)
+**Hit@3** = 1.00 (9/9)
+**Hit@1 por seção** = 1.00 (9/9)
+
+**Análise de erro:** nenhuma das 9 perguntas com resposta errou, mas a P05 (score 0.33) fica exatamente no THRESHOLD — margem zero. Causa: os termos "tamanho" e "corporativa" da pergunta não aparecem no chunk de POL-009/Senhas ("no mínimo 12 caracteres"), diluindo a similaridade de cosseno. Correção testável: acrescentar verbos genéricos à STOPWORDS_PT eleva o score para 0.35 sem afetar Hit@1 nem a P10 (detalhes em ADR-009), mas o ganho (+0.016) não compensa reduzir ainda mais o vocabulário nem o risco de overfitting no gabarito de 10 perguntas — como o THRESHOLD é sempre o menor score positivo, sempre haverá alguma pergunta no limite.

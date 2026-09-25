@@ -166,6 +166,22 @@ Zip final: `Desafio_Bootcamp_SEP26_SeuNome.zip` com código, `pyproject.toml`, `
   - **ampla:** ~150 palavras.
 - **"nao" nunca entra na lista**: muda o sentido de uma política (P08).
 - Evidência: frase de decisão com motivo + tamanho do vocabulário.
+- **Decisão fechada:** lista mínima + domínio (`politica`, `empresa`), congelada em `config.py::STOPWORDS_PT`.
+
+**Revisão pós-hoc (P5, na análise de erro da P05 — score 0.33, colado no THRESHOLD):** testadas 5 variantes da lista sobre o pipeline real (`buscar` + gabarito completo), medindo Hit@1, score da P05 e score/margem da P10:
+
+| Variante | Hit@1 | score P05 | score P10 | margem (menor positivo − P10) |
+|---|---|---|---|---|
+| 1. atual (`STOPWORDS_PT`) | 9/9 | 0.3309 | 0.0000 | 0.3309 |
+| 2. sem stopwords | 9/9 | 0.3395 | 0.2394 | 0.1001 |
+| 3. atual sem `politica`/`empresa` | 9/9 | 0.3300 | 0.2514 | 0.0786 |
+| 4. atual sem termos interrogativos (`qual`, `como`, `posso`, ...) | **8/9** | 0.3309 | 0.0000 | 0.3309 |
+| 5. atual + verbos genéricos (`deve`, `devem`, `ser`, `estar`, `ter`, `sao`) | 9/9 | **0.3471** | 0.0000 | **0.3471** |
+
+- **Confirma a decisão fechada:** remover `politica`/`empresa` (variante 3) ou zerar stopwords (variante 2) quase triplica o score da P10, encolhendo a margem de segurança de 0.33 para ~0.08–0.10 — a lista de domínio está fazendo o trabalho que o ADR previu (achado A4). Remover os termos interrogativos (variante 4) quebra Hit@1 (uma pergunta passa a errar o documento).
+- **Achado novo, não aplicado:** acrescentar verbos genéricos de baixo valor semântico à lista atual (variante 5) eleva o score da P05 (a pergunta de menor margem) de 0.3309 para 0.3471, sem alterar Hit@1 nem o score da P10. Reduz o risco de falso negativo por flutuação mínima de score, mantendo a filosofia conservadora do ADR-014.
+- **Próximo passo, se adotado:** atualizar `STOPWORDS_PT`, re-rodar a varredura 0.00–0.60 (nova faixa válida observada: [0.01, 0.34]) e ajustar `THRESHOLD` de acordo.
+- **Conclusão: não aplicado.** Ganho marginal (+0.016 no score) não justifica reduzir ainda mais o vocabulário nem o risco de overfitting nas 10 perguntas do gabarito; além disso, como o `THRESHOLD` é definido como o menor score positivo (ADR-014), sempre haverá alguma pergunta colada no limite — mudar as stopwords só troca qual pergunta ocupa esse lugar, não elimina o caso-limite.
 
 ### ADR-010 — Parâmetros extras do TF-IDF · Proposto
 - Testar `ngram_range=(1, 2)` e `sublinear_tf=True` só depois do básico funcionar.
