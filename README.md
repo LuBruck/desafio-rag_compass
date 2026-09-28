@@ -35,6 +35,22 @@ python main.py
 
 `main.py` executa as partes P0 a P5. O `saidas.md` é montado à mão com as evidências.
 
+## Notebook de experimentos
+
+`notebooks/exploracao.ipynb` importa as funções de `src/` e reúne os testes e
+experimentos feitos ao longo do desafio (pré-processamento, escolha de
+stopwords, varredura de `THRESHOLD`, comparação TF-IDF x BM25) que embasaram as
+decisões registradas em `docs/GUIA_DECISOES.md`.
+
+## Documentação
+
+A pasta `docs/` reúne o enunciado do desafio e as decisões tomadas:
+
+- `docs/GUIA_DECISOES.md` — ADRs completas com a justificativa de cada decisão
+  de projeto (pré-processamento, threshold, texto indexado, etc.).
+- `docs/DESAFIO.md` — enunciado do desafio em texto.
+- `docs/[AIR] [01 Fellowship] Desafio Bootcamp SEP26.pdf` — enunciado original em PDF.
+
 ## Estrutura
 
 ```
@@ -49,5 +65,9 @@ src/
 ├── avaliacao.py        # P5 - avaliar()
 └── stretch_bm25.py      # Stretch B (BM25)
 notebooks/
-└── exploracao.ipynb    # experimentos de pre-processamento (importa de src/)
+└── exploracao.ipynb    # experimentos e testes de pre-processamento (importa de src/)
+docs/
+├── GUIA_DECISOES.md    # ADRs completas das decisões do projeto
+├── DESAFIO.md          # enunciado do desafio
+└── [AIR] [01 Fellowship] Desafio Bootcamp SEP26.pdf
 ```
