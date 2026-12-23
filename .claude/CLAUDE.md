@@ -1,23 +1,25 @@
-# Desafio1 — Assistente RAG de políticas internas
+# Desafio 1 (Fase 2) — Assistente RAG da Horizonte Tech na AWS
 
-Assistente que responde perguntas sobre 12 documentos de política interna (empresa fictícia Horizonte Tech), com resposta extrativa (texto do chunk, sem reescrita) e citação da fonte. Desafio individual do bootcamp AI/R Fellowship, entrega 29/09/2026.
+Leva o assistente RAG de políticas internas (empresa fictícia Horizonte Tech) do Bootcamp para a AWS: ingestão por evento (S3 → Lambda), data lake raw/trusted/refined, catálogo Glue + consultas Athena, qualidade/reconciliação e `responder()` gerando resposta via Amazon Bedrock. Entrega individual: link do Pull Request no AI/R Learning, prazo 23/12/2026 23h59. Enunciado completo: `docs/DESAFIO.md`. Desafio anterior (Bootcamp) arquivado em `docs/bootcamp/`.
 
 ## Comandos
 - Setup: `uv sync` (alternativa: `pip install -r requirements.txt` em venv)
-- Rodar: `uv run main.py`
+- Rodar assistente local: `uv run main.py`
 
-## Pipeline (main.py)
-Execução linear P0→P5: `carregar_documentos` → `gerar_chunks` → `construir_indice` → `avaliar` (que chama `buscar` e `responder` internamente).
-Só `carregamento.py` (P0) está implementado; `chunking.py`, `indexacao.py`, `busca.py`, `resposta.py`, `avaliacao.py` são stubs (`NotImplementedError`).
+## Entregáveis (raiz)
+`README.md` (decisões, custo estimado, seção "Como usei IA"), `saidas.md` (evidência em texto por Parte, na ordem), `reflexao.md`. Pastas: `infra/` (política IAM e configs), `src/` (Lambda em `src/lambda_ingestao/` e assistente), `sql/` (consultas Athena).
 
 ## Armadilhas
-- CSV usa `status == "revogada"` (feminino) — não `"revogado"`.
+- CSV usa `status == "revogada"` (feminino) — não `"revogado"`. POL-004 é a revogada.
 - Arquivos `.md`/`.csv` têm `\r\n` (Windows): sempre `.strip()` em seções e texto extraído.
 - Filtro de vigência (excluir revogados) ocorre ANTES do ranqueamento, não depois.
-- Resposta deve ser o texto do chunk intacto — reescrever conta como não cumprir o requisito.
-- Bibliotecas permitidas: só pandas, scikit-learn, rank_bm25 e stdlib (sem NLTK/spaCy/unidecode).
-- `THRESHOLD` em `config.py` está em `0.0` (placeholder) — decidir por varredura 0.00–0.60 na P4 (ver [[workflow]]).
-- `Insumos/` fica na raiz do projeto e não entra no zip final de entrega.
+- `buscar()` NÃO pode ser alterado; só `responder()` muda (passa a chamar o Bedrock). `THRESHOLD` (0.33) é mantido: abaixo dele não se chama o modelo e retorna `nao_encontrado`.
+- `FONTE` e `SCORE` vêm de `buscar()`, nunca do texto gerado. P10 (sem resposta no corpus) deve continuar `nao_encontrado`.
+- Saída em texto puro com exatamente 5 campos (PERGUNTA, RESPOSTA, FONTE, SCORE, STATUS); sem cor, emoji ou símbolo. Toda evidência é em texto, sem imagem.
+- Nada de chave, senha, token, nome de bucket ou path absoluto no código/repositório (usar variáveis de ambiente).
+- Limite de gasto: US$ 5/mês na conta AWS indicada; crawler Glue é cobrado por execução (rodar só quando o schema mudar). Remover recursos ao final e registrar em `saidas.md`.
+- Ingestão deve ser idempotente: reenviar o mesmo arquivo não duplica resultado.
+- `Insumos/` fica na raiz e está no `.gitignore` (não é versionado).
 
-@.claude/conventions/data-model.md
-@.claude/conventions/workflow.md
+@conventions/data-model.md
+@conventions/workflow.md
