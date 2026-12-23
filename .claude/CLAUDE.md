@@ -1,6 +1,6 @@
 # Desafio 1 (Fase 2) — Assistente RAG da Horizonte Tech na AWS
 
-Leva o assistente RAG de políticas internas (empresa fictícia Horizonte Tech) do Bootcamp para a AWS: ingestão por evento (S3 → Lambda), data lake raw/trusted/refined, catálogo Glue + consultas Athena, qualidade/reconciliação e `responder()` gerando resposta via Amazon Bedrock. Entrega individual: link do Pull Request no AI/R Learning, prazo 23/12/2026 23h59. Enunciado completo: `docs/DESAFIO.md`. Desafio anterior (Bootcamp) arquivado em `docs/bootcamp/`.
+Leva o assistente RAG de políticas internas (empresa fictícia Horizonte Tech) do Bootcamp para a AWS: ingestão por evento (S3 → Lambda), data lake raw/trusted/refined, catálogo Glue + consultas Athena, qualidade/reconciliação e `responder()` gerando resposta via Amazon Bedrock. Entrega individual: link do Pull Request no AI/R Learning, prazo 31/12/2026 23h. Enunciado completo: `docs/DESAFIO.md`. Desafio anterior (Bootcamp) arquivado em `docs/bootcamp/`.
 
 ## Comandos
 - Setup: `uv sync` (alternativa: `pip install -r requirements.txt` em venv)

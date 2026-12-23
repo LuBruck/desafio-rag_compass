@@ -12,7 +12,7 @@ Data & AI Innovation Studio · AI/R Company
 | Fase | Fase 2 (Estágio Formativo) |
 | Sprints | Sprint 1 (Cloud AWS e Amazon Bedrock) e Sprint 2 (Data Lake e ETL serverless) |
 | Semanas | Semana 4 (apresentação do desafio) e Semana 5 (entrega) |
-| Prazo | Prazo único para toda a turma: 23/12/2026, até 23h59. |
+| Prazo | Prazo único para toda a turma: 31/12/2026, até 23h. |
 | Tempo estimado | Cerca de 20 horas |
 | Trilhas Udemy | Sprint 1: https://aircompany.udemy.com/learning-paths/12680457/ · Sprint 2: https://aircompany.udemy.com/learning-paths/12681323/ |
 | Entrega | Individual. Um único envio no AI/R Learning, com o link do Pull Request. |
