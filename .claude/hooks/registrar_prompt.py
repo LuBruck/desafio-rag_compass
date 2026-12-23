@@ -13,7 +13,7 @@ from pathlib import Path
 
 ARQUIVO_LOG = Path("docs") / "uso_ia.md"
 FERRAMENTA = "Claude Code"
-PADRAO_PARTE = re.compile(r"^\s*\[P([0-5])\]")
+PADRAO_PARTE = re.compile(r"^\s*(?:\[P|/parte\s+)([0-5])\b")
 
 CABECALHO = """# Registro de uso de IA (rascunho)
 
@@ -38,7 +38,7 @@ MODELO_ENTRADA = """
 
 
 def identificar_parte(prompt: str) -> str:
-    """Retorna a Parte do desafio pelo prefixo `[P2]` do prompt ou pela env PARTE_DESAFIO."""
+    """Retorna a Parte do desafio pelo prefixo `[P2]` ou `/parte 2` do prompt, ou pela env PARTE_DESAFIO."""
     correspondencia = PADRAO_PARTE.match(prompt)
     if correspondencia:
         return f"Parte {correspondencia.group(1)}"

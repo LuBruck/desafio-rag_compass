@@ -9,6 +9,9 @@ wheels/
 # Virtual environments
 .venv
 
+# Variaveis de ambiente locais (nome do bucket, perfil AWS)
+.env
+
 # Jupyter
 .ipynb_checkpoints/
 

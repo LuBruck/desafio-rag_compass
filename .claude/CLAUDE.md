@@ -16,10 +16,11 @@ Leva o assistente RAG de políticas internas (empresa fictícia Horizonte Tech) 
 - `buscar()` NÃO pode ser alterado; só `responder()` muda (passa a chamar o Bedrock). `THRESHOLD` (0.33) é mantido: abaixo dele não se chama o modelo e retorna `nao_encontrado`.
 - `FONTE` e `SCORE` vêm de `buscar()`, nunca do texto gerado. P10 (sem resposta no corpus) deve continuar `nao_encontrado`.
 - Saída em texto puro com exatamente 5 campos (PERGUNTA, RESPOSTA, FONTE, SCORE, STATUS); sem cor, emoji ou símbolo. Toda evidência é em texto, sem imagem.
-- Nada de chave, senha, token, nome de bucket ou path absoluto no código/repositório (usar variáveis de ambiente).
+- Nada de chave, senha, token, ID de conta ou path absoluto no repositório. Nome de bucket é proibido em `src/`, `infra/` e `sql/` (usar variáveis de ambiente ou placeholder); em `saidas.md` é permitido, porque a Parte 0 exige esse nome como evidência.
 - Limite de gasto: US$ 5/mês na conta AWS indicada; crawler Glue é cobrado por execução (rodar só quando o schema mudar). Remover recursos ao final e registrar em `saidas.md`.
 - Ingestão deve ser idempotente: reenviar o mesmo arquivo não duplica resultado.
 - `Insumos/` fica na raiz e está no `.gitignore` (não é versionado).
 
+@conventions/fluxo-partes.md
 @conventions/data-model.md
 @conventions/workflow.md

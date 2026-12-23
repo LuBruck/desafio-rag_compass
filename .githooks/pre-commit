@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Barra commits que alteram src/busca.py ou contêm segredos.
+
+Ativação, uma vez por clone: git config core.hooksPath .githooks
+"""
+
+import subprocess
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / ".claude" / "hooks"))
+
+from regras_protecao import ARQUIVO_BUSCA, encontrar_violacoes  # noqa: E402
+
+
+def git(*argumentos: str) -> bytes:
+    return subprocess.run(["git", *argumentos], capture_output=True, check=True).stdout
+
+
+def listar_staged(filtro: str) -> list[str]:
+    saida = git("diff", "--cached", "--name-only", "--no-renames", "-z", f"--diff-filter={filtro}")
+    return [caminho for caminho in saida.decode().split("\0") if caminho]
+
+
+def main() -> int:
+    problemas = []
+    if ARQUIVO_BUSCA in listar_staged("ACMDT"):
+        problemas.append(f"{ARQUIVO_BUSCA} é protegido: o enunciado proíbe alterar buscar().")
+    for caminho in listar_staged("ACMT"):
+        conteudo = git("show", f":{caminho}")
+        if b"\0" not in conteudo:
+            problemas += encontrar_violacoes(caminho, conteudo.decode(errors="replace"))
+    if problemas:
+        print("Commit barrado:\n- " + "\n- ".join(problemas), file=sys.stderr)
+    return int(bool(problemas))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
