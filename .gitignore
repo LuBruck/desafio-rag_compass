@@ -24,3 +24,10 @@ duvidas.md
 .claude/plans
 # Registro bruto de uso de IA (pode conter dados sensiveis)
 docs/uso_ia.md
+
+# Terraform: o state e o plano salvo contêm o ID da conta (o .terraform.lock.hcl é versionado)
+infra/.terraform/
+infra/build/
+*.tfstate
+*.tfstate.*
+*.tfplan
