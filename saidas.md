@@ -76,7 +76,7 @@ Texto de `infra/politica-lambda.json`. O Terraform preenche `${BUCKET}`, `${REGI
       "Sid": "GravarRegistroDeIngestao",
       "Effect": "Allow",
       "Action": "s3:PutObject",
-      "Resource": "arn:aws:s3:::${BUCKET}/trusted/controle/ingestao/*"
+      "Resource": "arn:aws:s3:::${BUCKET}/controle/ingestao/*"
     },
     {
       "Sid": "EscreverLogsDaFuncao",
@@ -114,7 +114,7 @@ As duas políticas foram validadas no IAM Access Analyzer (`validate-policy`), s
 
 | Ação | Recurso | Por que é necessária |
 |---|---|---|
-| `s3:PutObject` | `trusted/controle/ingestao/*` | Gravar o registro de metadados de cada arquivo recebido |
+| `s3:PutObject` | `controle/ingestao/*` | Gravar o registro de metadados de cada arquivo recebido. O prefixo fica fora das três zonas, para não misturar controle com dado validado |
 | `logs:CreateLogStream` | Log group da função | Abrir o fluxo de log de cada ambiente de execução |
 | `logs:PutLogEvents` | Log group da função | Gravar as linhas de log no CloudWatch |
 
@@ -129,6 +129,8 @@ Permissões não concedidas:
 ### 0.5 Teste de acesso negado
 
 O teste rodou dentro da própria função, com a mesma role que a ingestão vai usar (código em `src/teste_acesso_negado/handler.py`). São três chamadas reais ao S3: uma permitida, como controle, e duas fora da política. O objeto lido foi criado em `raw/` antes do teste.
+
+Esta é a segunda execução do teste, feita depois que o registro de controle mudou de `trusted/controle/ingestao/` para `controle/ingestao/`. O motivo da mudança está na decisão D2 de `docs/partes/parte-0.md`.
 
 Comando: `aws lambda invoke --function-name horizonte-ingestao <arquivo de resposta>`
 
@@ -147,7 +149,7 @@ Resposta da função:
     "chamadas": [
         {
             "acao": "s3:PutObject",
-            "chave": "trusted/controle/ingestao/teste-acesso-negado.json",
+            "chave": "controle/ingestao/teste-acesso-negado.json",
             "esperado": "permitido",
             "obtido": "permitido",
             "codigo_erro": null,
@@ -178,11 +180,11 @@ Resultado: a escrita prevista funcionou, e as duas ações fora da política for
 Listagem logo após o teste. O objeto `escrita-proibida.txt` não foi criado:
 
 ```text
+controle/ingestao/teste-acesso-negado.json      26
 raw/    0
 raw/teste-acesso-negado/objeto-existente.txt    17
 refined/        0
 trusted/        0
-trusted/controle/ingestao/teste-acesso-negado.json      26
 ```
 
 ### 0.6 Registro no CloudWatch
@@ -190,17 +192,17 @@ trusted/controle/ingestao/teste-acesso-negado.json      26
 Log group `/aws/lambda/horizonte-ingestao`, com retenção de 14 dias. Trecho da execução do teste, sem as linhas das três chamadas, que repetem o conteúdo de 0.5:
 
 ```text
-START RequestId: e4ac79c6-4fde-4288-a3b1-f07996381124 Version: $LATEST
-[INFO]  2026-12-24T12:53:56.878Z        e4ac79c6-4fde-4288-a3b1-f07996381124    {"resultado_geral": "aprovado"}
-END RequestId: e4ac79c6-4fde-4288-a3b1-f07996381124
-REPORT RequestId: e4ac79c6-4fde-4288-a3b1-f07996381124  Duration: 2945.98 ms    Billed Duration: 3281 ms        Memory Size: 128 MB Max Memory Used: 93 MB  Init Duration: 334.73 ms
+2026-12-24T15:45:28 START RequestId: c4a36dd0-9192-45ed-8fdb-d61c5f5d1a6c Version: $LATEST
+2026-12-24T15:45:31 [INFO]      2026-12-24T15:45:31.002Z        c4a36dd0-9192-45ed-8fdb-d61c5f5d1a6c    {"resultado_geral": "aprovado"}
+2026-12-24T15:45:31 END RequestId: c4a36dd0-9192-45ed-8fdb-d61c5f5d1a6c
+2026-12-24T15:45:31 REPORT RequestId: c4a36dd0-9192-45ed-8fdb-d61c5f5d1a6c      Duration: 2919.43 ms    Billed Duration: 3227 ms    Memory Size: 128 MB     Max Memory Used: 93 MB  Init Duration: 307.26 ms
 ```
 
 ### 0.7 Limpeza dos objetos de teste
 
 ```text
 delete: s3://horizonte-tech-rag-980ebe/raw/teste-acesso-negado/objeto-existente.txt
-delete: s3://horizonte-tech-rag-980ebe/trusted/controle/ingestao/teste-acesso-negado.json
+delete: s3://horizonte-tech-rag-980ebe/controle/ingestao/teste-acesso-negado.json
 raw/    0
 refined/        0
 trusted/        0

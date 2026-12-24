@@ -1,6 +1,6 @@
 # Parte 0: setup
 
-Situação: concluída
+Situação: concluída. Foi reaberta em 24/12/2026 para mudar o local do registro de controle (D2), com novo teste de acesso negado, e concluída no mesmo dia.
 
 ## Objetivo e rubrica
 
@@ -17,7 +17,7 @@ Dimensão 1 da rubrica (Ambiente e segurança). O nível 5 exige bucket em zonas
 
 Fluxo do teste: o usuário invoca a função, a função tenta uma ação permitida e duas proibidas, e devolve o resultado de cada uma em JSON.
 
-Fluxo previsto para a Parte 1: arquivo chega em `raw/`, o evento do S3 dispara a função, e ela grava uma linha no CloudWatch Logs e um JSON por arquivo em `trusted/controle/ingestao/`.
+Fluxo previsto para a Parte 1: arquivo chega em `raw/`, o evento do S3 dispara a função, e ela grava uma linha no CloudWatch Logs e um JSON por versão de arquivo em `controle/ingestao/`, fora das três zonas.
 
 ## Decisões e tradeoffs
 
@@ -29,12 +29,13 @@ Fluxo previsto para a Parte 1: arquivo chega em `raw/`, o evento do S3 dispara a
 - **Quando eu mudaria:** se um arquivo inválido precisasse ser barrado na entrada.
 
 ### D2: registro em log e também em JSON no S3
-- **Escolha:** uma linha no CloudWatch Logs por execução e um JSON por arquivo em `trusted/controle/ingestao/`, com chave derivada do nome do objeto.
-- **Alternativas:** somente log.
-- **O que ganho:** a idempotência pode ser demonstrada. No reenvio, o log ganha uma segunda linha, mas o JSON é sobrescrito e a contagem de registros não muda.
-- **O que perco:** a role precisa de `s3:PutObject`, que não seria necessária se houvesse somente log.
-- **Local do registro:** `trusted/controle/ingestao/`, por decisão do usuário. A pasta `controle` separa os registros das tabelas, e a função não grava na zona que a dispara. Em troca, o crawler da Parte 2 deve apontar só para as pastas das tabelas.
-- **Quando eu mudaria:** se o histórico de versões de cada arquivo fosse um requisito, a chave passaria a incluir o etag.
+- **Escolha:** uma linha no CloudWatch Logs por execução e um JSON em `controle/ingestao/<nome do arquivo>/<etag>.json`, gravado com escrita condicional (`If-None-Match: *`). A escrita condicional será implementada na Parte 1.
+- **Alternativas:** somente log; sobrescrever um JSON por arquivo (escolha anterior); DynamoDB com escrita condicional.
+- **O que ganho:** a idempotência pode ser demonstrada. No reenvio do mesmo conteúdo, o S3 responde 412, o log registra que o arquivo já foi processado e a contagem de registros não muda. A verificação e a gravação são uma única operação, então dois eventos simultâneos não duplicam o registro. A escrita condicional exige somente `s3:PutObject`, que a role já tinha.
+- **O que perco:** a role precisa de `s3:PutObject`, que não seria necessária se houvesse somente log. Se um arquivo mudar e depois voltar ao conteúdo antigo, a volta aparece como já processada.
+- **Local do registro:** `controle/`, fora das três zonas, por orientação recebida do programa. A `trusted` guarda dado validado, entra na reconciliação da Parte 3 e é lida pelo Glue e pelo Athena; o controle se misturaria com o dado. O evento da Parte 1 deve filtrar o prefixo `raw/`, para que `controle/` não dispare a função.
+- **Por que não DynamoDB:** seria mais um serviço, com mais uma permissão, mais um item de custo e mais um recurso para remover, sem ganho para 13 arquivos. Em 24/12/2026, `aws dynamodb list-tables` respondeu sem erro de acesso, com lista vazia. A criação de tabela não foi testada, então não sabemos se ela está liberada.
+- **Quando eu mudaria:** se o controle precisasse de consultas ou de atualização de estado por arquivo, o DynamoDB passaria a compensar.
 
 ### D3: teste de acesso negado na mesma função
 - **Escolha:** publicar primeiro um código de teste na função definitiva e substituí-lo na Parte 1.
@@ -63,7 +64,7 @@ Fluxo previsto para a Parte 1: arquivo chega em `raw/`, o evento do S3 dispara a
 ## Regras desta Parte
 - O teste roda antes de existir evento no bucket. Com o evento ativo, uma escrita em `raw/` poderia disparar a própria função em loop.
 - A escrita proibida do teste é em `raw/`. Assim, o teste prova que a função não altera os documentos originais nem dispara a si mesma.
-- Os registros em `trusted/controle/ingestao/` não contam como dados na reconciliação da Parte 3.
+- Os registros em `controle/ingestao/` não contam como dados na reconciliação da Parte 3.
 - O objeto lido no teste precisa existir. Sem `s3:ListBucket`, o S3 também devolve 403 para objeto inexistente, e o resultado não provaria nada.
 - A ação permitida precisa funcionar. Sem esse controle, uma role quebrada pareceria um acesso negado correto.
 - Os objetos do teste são apagados no fim, para não entrarem nas contagens das Partes 1 a 3.
@@ -83,13 +84,13 @@ Permissões da role da Lambda:
 
 | Ação | Recurso | Por que é necessária |
 |---|---|---|
-| `s3:PutObject` | `trusted/controle/ingestao/*` | Gravar o registro de cada arquivo recebido |
+| `s3:PutObject` | `controle/ingestao/*` | Gravar o registro de cada arquivo recebido |
 | `logs:CreateLogStream` | Log group da função | Abrir o fluxo de log de cada ambiente de execução |
 | `logs:PutLogEvents` | Log group da função | Gravar as linhas de log |
 
 Permissões deixadas de fora: `s3:GetObject`, porque o evento já traz os metadados; `s3:ListBucket` e `s3:DeleteObject`, porque a função não lista nem apaga; `logs:CreateLogGroup`, pela decisão D5.
 
-As duas políticas, já com os valores reais, foram validadas no IAM Access Analyzer em 24/12/2026, sem nenhum achado.
+As duas políticas, já com os valores reais, foram validadas no IAM Access Analyzer em 24/12/2026, sem nenhum achado. A política de permissões foi validada de novo depois da mudança do prefixo de controle, também sem achados.
 
 Preços do S3 consultados na AWS Price List em 23/12/2026. Níveis gratuitos consultados nas páginas de preços do Lambda e do CloudWatch na mesma data.
 
@@ -115,6 +116,7 @@ Para remover tudo, inclusive os arquivos do bucket: `terraform destroy`, na mesm
 - 23/12/2026, ainda no desenho: a proposta inicial da IA era criar uma Lambda temporária para o teste. O usuário propôs usar a mesma função, e a ideia foi adotada com a troca de código entre as Partes 0 e 1 (D3).
 - 24/12/2026, na aprovação do plano: o usuário pediu o registro em `raw/ingestao/`, em vez de `trusted/ingestao/`. Como a função gravaria na zona que a dispara, com risco de loop, o usuário escolheu em seguida `trusted/controle/ingestao/` (D2).
 - 24/12/2026, antes de criar qualquer recurso: a D4 mudou de AWS CLI com JSON para Terraform, por decisão do usuário. A IA havia recomendado a CLI por ser mais simples.
+- 24/12/2026, depois da primeira execução: o registro de controle saiu de `trusted/controle/ingestao/` para `controle/ingestao/`, e a chave passou a incluir o etag, com escrita condicional (D2). A mudança segue uma orientação recebida do programa, que também sugeriu o DynamoDB como alternativa.
 
 ## Uso de IA
 

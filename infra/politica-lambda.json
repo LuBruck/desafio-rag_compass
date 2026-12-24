@@ -5,7 +5,7 @@
       "Sid": "GravarRegistroDeIngestao",
       "Effect": "Allow",
       "Action": "s3:PutObject",
-      "Resource": "arn:aws:s3:::${BUCKET}/trusted/controle/ingestao/*"
+      "Resource": "arn:aws:s3:::${BUCKET}/controle/ingestao/*"
     },
     {
       "Sid": "EscreverLogsDaFuncao",

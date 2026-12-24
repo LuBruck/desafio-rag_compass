@@ -9,7 +9,7 @@ from typing import Any
 import boto3
 from botocore.exceptions import ClientError
 
-CHAVE_REGISTRO = "trusted/controle/ingestao/teste-acesso-negado.json"
+CHAVE_REGISTRO = "controle/ingestao/teste-acesso-negado.json"
 CHAVE_LEITURA_PROIBIDA = "raw/teste-acesso-negado/objeto-existente.txt"
 CHAVE_ESCRITA_PROIBIDA = "raw/teste-acesso-negado/escrita-proibida.txt"
 
