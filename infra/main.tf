@@ -1,8 +1,6 @@
 locals {
-  funcao = "horizonte-ingestao"
-
-  # Parte 0: código que só testa as permissões. A Parte 1 troca pelo código de ingestão.
-  codigo_da_funcao = "${path.module}/../src/teste_acesso_negado/handler.py"
+  funcao          = "horizonte-ingestao"
+  pasta_da_funcao = "${path.module}/../src/lambda_ingestao"
 }
 
 data "aws_caller_identity" "atual" {}
@@ -61,8 +59,17 @@ resource "aws_cloudwatch_log_group" "ingestao" {
 
 data "archive_file" "funcao" {
   type        = "zip"
-  source_file = local.codigo_da_funcao
   output_path = "${path.module}/build/funcao.zip"
+
+  source {
+    filename = "handler.py"
+    content  = file("${local.pasta_da_funcao}/handler.py")
+  }
+
+  source {
+    filename = "registro.py"
+    content  = file("${local.pasta_da_funcao}/registro.py")
+  }
 }
 
 resource "aws_lambda_function" "ingestao" {
@@ -81,4 +88,27 @@ resource "aws_lambda_function" "ingestao" {
 
   # A role não pode criar o log group, então ele precisa existir antes da primeira execução.
   depends_on = [aws_cloudwatch_log_group.ingestao, aws_iam_role_policy.ingestao]
+}
+
+# Ingestão por evento
+
+resource "aws_lambda_permission" "s3_invoca_ingestao" {
+  action         = "lambda:InvokeFunction"
+  function_name  = aws_lambda_function.ingestao.function_name
+  principal      = "s3.amazonaws.com"
+  source_arn     = aws_s3_bucket.dados.arn
+  source_account = data.aws_caller_identity.atual.account_id
+}
+
+resource "aws_s3_bucket_notification" "ingestao" {
+  bucket = aws_s3_bucket.dados.id
+
+  lambda_function {
+    lambda_function_arn = aws_lambda_function.ingestao.arn
+    events              = ["s3:ObjectCreated:*"]
+    filter_prefix       = "raw/"
+  }
+
+  # O marcador raw/ precisa existir antes, para não disparar a função.
+  depends_on = [aws_lambda_permission.s3_invoca_ingestao, aws_s3_object.zona]
 }

@@ -30,6 +30,7 @@ Fluxo previsto para a Parte 1: arquivo chega em `raw/`, o evento do S3 dispara a
 
 ### D2: registro em log e também em JSON no S3
 - **Escolha:** uma linha no CloudWatch Logs por execução e um JSON em `controle/ingestao/<nome do arquivo>/<etag>.json`, gravado com escrita condicional (`If-None-Match: *`). A escrita condicional será implementada na Parte 1.
+- **Atualização (27/12/2026):** a D3 da Parte 1 trocou o nome do arquivo pelo caminho completo dentro de `raw/` nessa chave.
 - **Alternativas:** somente log; sobrescrever um JSON por arquivo (escolha anterior); DynamoDB com escrita condicional.
 - **O que ganho:** a idempotência pode ser demonstrada. No reenvio do mesmo conteúdo, o S3 responde 412, o log registra que o arquivo já foi processado e a contagem de registros não muda. A verificação e a gravação são uma única operação, então dois eventos simultâneos não duplicam o registro. A escrita condicional exige somente `s3:PutObject`, que a role já tinha.
 - **O que perco:** a role precisa de `s3:PutObject`, que não seria necessária se houvesse somente log. Se um arquivo mudar e depois voltar ao conteúdo antigo, a volta aparece como já processada.
