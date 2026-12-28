@@ -395,3 +395,318 @@ Depois da revisão do código, a função foi publicada de novo no mesmo dia (`0
 antes: 13  depois: 13
 registros inalterados
 ```
+
+## Parte 2: catálogo e consultas
+
+Executada em 28/12/2026, na região `us-east-1`. A função, o catálogo e o workgroup foram criados com Terraform (`10 added, 0 changed, 0 destroyed`), e o `plan` seguinte mostrou `No changes`. Os recursos das Partes 0 e 1 não mudaram.
+
+### 2.1 Tabelas, esquema e partições
+
+Banco `horizonte_tech` no Glue Data Catalog, com as tabelas `documentos` e `chunks`. O esquema foi declarado no Terraform, sem crawler (decisão D4 de `docs/partes/parte-2.md`).
+
+Comando: `aws glue get-tables --database-name horizonte_tech`, com a saída resumida por `--query`:
+
+```text
+{"tabela": "chunks", "local": "s3://horizonte-tech-rag-980ebe/trusted/chunks/", "colunas": [["doc_id", "string"], ["secao", "string"], ["texto", "string"]], "particao": [["status", "string"]]}
+{"tabela": "documentos", "local": "s3://horizonte-tech-rag-980ebe/trusted/documentos/", "colunas": [["doc_id", "string"], ["titulo", "string"], ["area_responsavel", "string"], ["vigencia_inicio", "date"], ["versao", "string"], ["status", "string"], ["arquivo", "string"]], "particao": []}
+```
+
+Partições de `chunks`, com `aws glue get-partitions`:
+
+```text
+revogada	s3://horizonte-tech-rag-980ebe/trusted/chunks/status=revogada/
+vigente	s3://horizonte-tech-rag-980ebe/trusted/chunks/status=vigente/
+```
+
+Workgroup `horizonte-tech`: configuração obrigatória, limite de 10 MB por consulta e resultados fora das três zonas.
+
+```text
+True	10485760	s3://horizonte-tech-rag-980ebe/athena-resultados/
+```
+
+### 2.2 Geração das tabelas
+
+A função `horizonte-transformacao` lê `raw/` e grava as duas tabelas em Parquet.
+
+Comando: `aws lambda invoke --function-name horizonte-transformacao <arquivo-de-resposta>`
+
+```text
+200	None
+{"trusted/documentos/documentos.parquet": 12, "trusted/chunks/status=vigente/chunks.parquet": 43, "trusted/chunks/status=revogada/chunks.parquet": 3}
+```
+
+Log no CloudWatch, no grupo `/aws/lambda/horizonte-transformacao`, sem as linhas de início:
+
+```text
+2026-12-28T16:40:20 [INFO]	2026-12-28T16:40:20.466Z	28531e26-e796-47af-b158-ce475017de2a	{"chave": "trusted/documentos/documentos.parquet", "linhas": 12, "tamanho_bytes": 5396}
+2026-12-28T16:40:20 [INFO]	2026-12-28T16:40:20.521Z	28531e26-e796-47af-b158-ce475017de2a	{"chave": "trusted/chunks/status=vigente/chunks.parquet", "linhas": 43, "tamanho_bytes": 7334}
+2026-12-28T16:40:20 [INFO]	2026-12-28T16:40:20.554Z	28531e26-e796-47af-b158-ce475017de2a	{"chave": "trusted/chunks/status=revogada/chunks.parquet", "linhas": 3, "tamanho_bytes": 2963}
+2026-12-28T16:40:20 END RequestId: 28531e26-e796-47af-b158-ce475017de2a
+2026-12-28T16:40:20 REPORT RequestId: 28531e26-e796-47af-b158-ce475017de2a	Duration: 1727.09 ms	Billed Duration: 4106 ms	Memory Size: 512 MB	Max Memory Used: 211 MB	Init Duration: 2378.74 ms
+```
+
+Resultado: 12 documentos e 46 chunks, 43 vigentes e 3 revogados.
+
+### 2.3 As três consultas
+
+Executadas no workgroup `horizonte-tech`. Os dados varridos vêm de `Statistics.DataScannedInBytes`, em `aws athena get-query-execution`. A primeira linha de cada resultado é o cabeçalho.
+
+#### Consulta 1: documentos vigentes por área
+
+Arquivo: `sql/01_politicas_vigentes_por_area.sql`
+
+```sql
+-- Quantos documentos vigentes cada área mantém, e qual a vigência mais antiga?
+SELECT area_responsavel,
+       count(*) AS quantidade,
+       min(vigencia_inicio) AS vigencia_mais_antiga
+FROM documentos
+WHERE status = 'vigente'
+GROUP BY area_responsavel
+ORDER BY quantidade DESC, area_responsavel
+```
+
+Dados varridos: 396 bytes.
+
+```text
+area_responsavel | quantidade | vigencia_mais_antiga
+Pessoas e Cultura | 8 | 2026-01-01
+Compliance | 1 | 2026-01-01
+Financeiro | 1 | 2026-01-01
+Segurança da Informação | 1 | 2026-01-01
+```
+
+#### Consulta 2: seções por documento, com as duas tabelas
+
+Arquivo: `sql/02_secoes_por_documento.sql`
+
+```sql
+-- Algum documento ficou sem conteúdo no catálogo?
+SELECT d.doc_id,
+       d.titulo,
+       d.status,
+       count(c.secao) AS secoes,
+       coalesce(sum(length(c.texto)), 0) AS total_caracteres
+FROM documentos d
+LEFT JOIN chunks c ON c.doc_id = d.doc_id
+GROUP BY d.doc_id, d.titulo, d.status
+ORDER BY d.doc_id
+```
+
+Dados varridos: 6.549 bytes.
+
+```text
+doc_id | titulo | status | secoes | total_caracteres
+FAQ-001 | Perguntas Frequentes de Novos Colaboradores | vigente | 6 | 438
+POL-001 | Política de Onboarding | vigente | 3 | 729
+POL-002 | Política de Férias | vigente | 4 | 521
+POL-003 | Política de Benefícios | vigente | 4 | 511
+POL-004 | Política de Home Office (versão 1) | revogada | 3 | 302
+POL-005 | Política de Trabalho Híbrido (versão 2) | vigente | 3 | 423
+POL-006 | Política de Reembolso de Despesas | vigente | 4 | 468
+POL-007 | Política de Avaliação de Desempenho | vigente | 4 | 457
+POL-008 | Política de Desligamento | vigente | 4 | 442
+POL-009 | Política de Segurança da Informação | vigente | 4 | 609
+POL-010 | Política de Treinamento e Desenvolvimento | vigente | 3 | 346
+POL-011 | Código de Conduta e Canal de Denúncias | vigente | 4 | 409
+```
+
+#### Consulta 3: regras vigentes de trabalho remoto, com as duas tabelas
+
+Arquivo: `sql/03_regras_vigentes_trabalho_remoto.sql`
+
+```sql
+-- O que as regras vigentes dizem sobre trabalho remoto, e quem responde por elas?
+SELECT c.doc_id,
+       d.titulo,
+       d.area_responsavel,
+       c.secao,
+       c.texto
+FROM chunks c
+JOIN documentos d ON d.doc_id = c.doc_id
+WHERE c.status = 'vigente'
+  AND lower(c.texto) LIKE '%remot%'
+ORDER BY c.doc_id, c.secao
+```
+
+Dados varridos: 5.890 bytes.
+
+```text
+doc_id | titulo | area_responsavel | secao | texto
+FAQ-001 | Perguntas Frequentes de Novos Colaboradores | Pessoas e Cultura | Posso trabalhar remoto todos os dias? | Não. A regra vigente permite até 3 dias remotos por semana. Veja a POL-005.
+POL-003 | Política de Benefícios | Pessoas e Cultura | Auxílio para trabalho remoto | O auxílio para trabalho remoto segue a regra da política de trabalho híbrido vigente. Consulte a POL-005.
+POL-005 | Política de Trabalho Híbrido (versão 2) | Pessoas e Cultura | Auxílio para trabalho remoto | O auxílio para trabalho remoto é de 120 reais por mês. O valor é pago junto com o salário e não depende do número de dias remotos.
+POL-005 | Política de Trabalho Híbrido (versão 2) | Pessoas e Cultura | Regra de trabalho remoto | O colaborador pode trabalhar de forma remota em até 3 dias por semana. Os dias presenciais obrigatórios são terça-feira e quinta-feira.
+```
+
+Na consulta 2, a soma da coluna `secoes` é 46. Na consulta 3, a POL-004 não aparece, porque está revogada.
+
+### 2.4 Efeito do filtro de partição
+
+#### Leitura do corpus, sem filtro de documento
+
+É a leitura prevista para o assistente na Parte 4. A consulta é a mesma, com e sem o filtro de `status`. A linha 06c mostra o outro valor da partição.
+
+```sql
+-- Qual é o corpus completo? Sem filtrar a partição.
+SELECT doc_id, secao, texto
+FROM chunks
+ORDER BY doc_id, secao
+```
+
+```sql
+-- Qual é o corpus que o assistente pode usar? Filtrando a partição vigente.
+SELECT doc_id, secao, texto
+FROM chunks
+WHERE status = 'vigente'
+ORDER BY doc_id, secao
+```
+
+```sql
+-- O que já saiu de vigor? Filtrando a partição revogada.
+SELECT doc_id, secao, texto
+FROM chunks
+WHERE status = 'revogada'
+ORDER BY doc_id, secao
+```
+
+| Consulta | Filtro | Registros | Dados varridos (bytes) | Redução |
+|---|---|---|---|---|
+| 06a | nenhum | 46 | 5.854 | não se aplica |
+| 06b | `status = 'vigente'` | 43 | 5.037 | 14,0% |
+| 06c | `status = 'revogada'` | 3 | 817 | 86,0% |
+
+Os registros de 06b e 06c, juntos, são os mesmos de 06a.
+
+#### Leitura de um documento
+
+Cada par é a mesma consulta, com e sem o filtro de `status`.
+
+```sql
+-- O que diz a POL-004? Sem filtrar a partição.
+SELECT secao, texto
+FROM chunks
+WHERE doc_id = 'POL-004'
+ORDER BY secao
+```
+
+```sql
+-- O que diz a POL-004? Filtrando a partição revogada.
+SELECT secao, texto
+FROM chunks
+WHERE doc_id = 'POL-004' AND status = 'revogada'
+ORDER BY secao
+```
+
+Resultado, igual nas duas:
+
+```text
+secao | texto
+Auxílio | Não há auxílio financeiro para trabalho remoto nesta versão da política.
+Equipamento | A empresa fornece apenas o notebook corporativo. Outros equipamentos são de responsabilidade do colaborador.
+Regra de trabalho remoto | O colaborador pode trabalhar de forma remota em até 2 dias por semana. Os dias remotos são combinados com o gestor direto.
+```
+
+```sql
+-- O que diz a POL-005? Sem filtrar a partição.
+SELECT secao, texto
+FROM chunks
+WHERE doc_id = 'POL-005'
+ORDER BY secao
+```
+
+```sql
+-- O que diz a POL-005? Filtrando a partição vigente, o filtro do assistente.
+SELECT secao, texto
+FROM chunks
+WHERE doc_id = 'POL-005' AND status = 'vigente'
+ORDER BY secao
+```
+
+Resultado, igual nas duas:
+
+```text
+secao | texto
+Auxílio para trabalho remoto | O auxílio para trabalho remoto é de 120 reais por mês. O valor é pago junto com o salário e não depende do número de dias remotos.
+Equipamento | A empresa fornece notebook corporativo, monitor externo e cadeira ergonômica. O pedido de equipamento é feito no portal de TI e atendido em até 15 dias úteis.
+Regra de trabalho remoto | O colaborador pode trabalhar de forma remota em até 3 dias por semana. Os dias presenciais obrigatórios são terça-feira e quinta-feira.
+```
+
+| Par | Sem o filtro (bytes) | Com o filtro (bytes) | Redução |
+|---|---|---|---|
+| 04, POL-004 | 893 | 817 | 8,5% |
+| 05, POL-005 | 5.113 | 5.113 | 0,0% |
+
+Aqui, a partição quase não ajuda. A explicação provável é que o Athena usa as estatísticas e o dicionário de `doc_id`, gravados em cada Parquet, para pular o arquivo que não tem o documento. Os tamanhos são compatíveis: a diferença de 76 bytes no par 04 é o tamanho do dicionário de `doc_id` do arquivo vigente, medido em um Parquet gerado localmente com o mesmo código.
+
+#### Justificativa da coluna de partição
+
+O assistente só pode responder com documentos vigentes, então o filtro por `status` aparece em toda leitura de consumo. A economia com `vigente` é pequena hoje, porque só 3 dos 46 chunks são revogados. Ela cresce a cada versão de política que for revogada. Neste volume, o valor cobrado não muda, porque o Athena cobra no mínimo 10 MB por consulta.
+
+### 2.5 Reexecução sem duplicação
+
+A função foi invocada de novo, sem mudança em `raw/`. Objetos em `trusted/`, com tamanho, etag e data:
+
+```text
+antes
+trusted/chunks/status=revogada/chunks.parquet	2963	"2c543c63c27f312795746e433a29ca66"	2026-12-28T16:40:21+00:00
+trusted/chunks/status=vigente/chunks.parquet	7334	"a928ff88adaf261574e96ceb106d3081"	2026-12-28T16:40:21+00:00
+trusted/documentos/documentos.parquet	5396	"2b9dc4ee2aaf4c8192fa3b7fc9e79bed"	2026-12-28T16:40:21+00:00
+depois
+trusted/chunks/status=revogada/chunks.parquet	2963	"2c543c63c27f312795746e433a29ca66"	2026-12-28T17:28:17+00:00
+trusted/chunks/status=vigente/chunks.parquet	7334	"a928ff88adaf261574e96ceb106d3081"	2026-12-28T17:28:17+00:00
+trusted/documentos/documentos.parquet	5396	"2b9dc4ee2aaf4c8192fa3b7fc9e79bed"	2026-12-28T17:28:17+00:00
+```
+
+Resultado: a data mudou, o que mostra que os arquivos foram regravados. As três chaves, os tamanhos e os etags são os mesmos. A consulta 2 deu o mesmo resultado antes e depois, com 12 documentos e 46 seções.
+
+### 2.6 Permissões simuladas da função
+
+Simulação da política real da role, com `aws iam simulate-principal-policy`. Não é uma chamada real ao S3: o teste real de acesso negado, feito com a role da ingestão, está em 0.5.
+
+| Ação | Recurso | Decisão |
+|---|---|---|
+| `s3:GetObject` | `raw/metadados.csv` | allowed |
+| `s3:PutObject` | `trusted/documentos/documentos.parquet` | allowed |
+| `s3:ListBucket` | bucket, prefixo `raw/corpus/` | allowed |
+| `s3:PutObject` | `raw/metadados.csv` | implicitDeny |
+| `s3:PutObject` | `controle/ingestao/teste.json` | implicitDeny |
+| `s3:DeleteObject` | `trusted/documentos/documentos.parquet` | implicitDeny |
+| `s3:ListBucket` | bucket, prefixo `trusted/` | implicitDeny |
+
+### 2.7 Republicação depois da revisão do código
+
+A função foi publicada de novo com Terraform em 28/12/2026. A nova versão recusa `doc_id` ou `arquivo` repetido no CSV e informa nos erros o documento ou a chave que falhou.
+
+Comando: `aws lambda get-function-configuration --function-name horizonte-transformacao`, com a saída resumida por `--query`:
+
+```text
+{
+    "modificada": "2026-12-28T17:52:49.000+0000",
+    "sha": "cmVzm0oszFndqTZbhfp1nUoZHtd/A0VGzk50N6k8b5E=",
+    "estado": "Active",
+    "atualizacao": "Successful"
+}
+```
+
+O hash é igual ao do pacote local, gerado com o código deste repositório. As execuções mostradas em 2.2 e 2.5 são da versão anterior.
+
+A versão final foi executada em seguida, com `aws lambda invoke`:
+
+```text
+{
+    "StatusCode": 200,
+    "ExecutedVersion": "$LATEST"
+}
+{"trusted/documentos/documentos.parquet": 12, "trusted/chunks/status=vigente/chunks.parquet": 43, "trusted/chunks/status=revogada/chunks.parquet": 3}
+```
+
+Objetos em `trusted/` depois da execução:
+
+```text
+trusted/chunks/status=revogada/chunks.parquet	2963	"2c543c63c27f312795746e433a29ca66"	2026-12-28T18:06:47+00:00
+trusted/chunks/status=vigente/chunks.parquet	7334	"a928ff88adaf261574e96ceb106d3081"	2026-12-28T18:06:47+00:00
+trusted/documentos/documentos.parquet	5396	"2b9dc4ee2aaf4c8192fa3b7fc9e79bed"	2026-12-28T18:06:47+00:00
+```
+
+Resultado: as contagens, os tamanhos e os etags são os mesmos de 2.5. A correção não alterou os dados gravados.

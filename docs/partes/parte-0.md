@@ -103,6 +103,7 @@ Pré-requisitos: Terraform 1.17 ou superior (série 1.x), AWS CLI e um perfil co
 export AWS_PROFILE=<perfil>
 export AWS_REGION=us-east-1
 export TF_VAR_bucket=<nome-do-bucket>
+export TF_VAR_conta_do_layer_pandas=<conta-do-layer>  # desde a Parte 2
 aws sso login
 
 cd infra
