@@ -1,0 +1,30 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "LerTabelas",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": [
+        "arn:aws:s3:::${BUCKET}/trusted/documentos/documentos.parquet",
+        "arn:aws:s3:::${BUCKET}/trusted/chunks/status=vigente/chunks.parquet",
+        "arn:aws:s3:::${BUCKET}/trusted/chunks/status=revogada/chunks.parquet"
+      ]
+    },
+    {
+      "Sid": "InvocarModelo",
+      "Effect": "Allow",
+      "Action": "bedrock:InvokeModel",
+      "Resource": "arn:aws:bedrock:${REGIAO}::foundation-model/${MODELO}"
+    },
+    {
+      "Sid": "EscreverLogsDaFuncao",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:${REGIAO}:${ID_CONTA}:log-group:/aws/lambda/${FUNCAO}:*"
+    }
+  ]
+}

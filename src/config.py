@@ -24,5 +24,16 @@ STOPWORDS_PT: list[str] = [
 MSG_NAO_ENCONTRADO = "Não encontrei essa informação nas políticas vigentes. Procure a área de Pessoas e Cultura."
 FONTE_NENHUMA = "nenhuma"
 
+# O modelo escreve o marcador quando o trecho não responde: segunda barreira depois do THRESHOLD.
+MARCADOR_SEM_RESPOSTA = "SEM_RESPOSTA"
+INSTRUCAO_MODELO = (
+    "Você responde perguntas de colaboradores sobre as políticas internas da empresa. "
+    "Use somente o trecho informado e não acrescente nada que não esteja escrito nele. "
+    "Mantenha números, unidades, prazos e condições como aparecem no trecho. "
+    "Se o trecho permite ou proíbe o que foi perguntado, diga isso. "
+    "Escreva uma resposta curta, em português, em texto puro e em uma só linha. "
+    f"Se o trecho não responder à pergunta, escreva somente {MARCADOR_SEM_RESPOSTA}."
+)
+
 STATUS_ENCONTRADO = "encontrado"
 STATUS_NAO_ENCONTRADO = "nao_encontrado"

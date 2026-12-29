@@ -132,6 +132,7 @@ Fontes consultadas em 28/12/2026: páginas de preços do Athena e do Glue, docum
 - 28/12/2026, na medição da partição: os pares planejados, com filtro de `doc_id`, mostraram pouca ou nenhuma redução (893 para 817 bytes e 5.113 para 5.113). A previsão de queda grande no par da POL-004 estava errada: o Parquet já permite pular o arquivo sem o documento. Com aprovação do usuário, foi medida também a leitura do corpus inteiro, que é a prevista para o assistente: 5.854 bytes sem filtro, 5.037 com `vigente` e 817 com `revogada`. Os pares originais continuam em `saidas.md`.
 - 28/12/2026, na execução: o login expirou antes da reexecução, e a comparação deu um falso "mesmas chaves" ao comparar duas listas vazias. A saída foi descartada, e o teste foi repetido com conferência do login e da quantidade de objetos.
 - 28/12/2026, na revisão do código: a função passou a recusar `doc_id` ou `arquivo` repetido no CSV, o que poderia deixar uma política revogada também como vigente. Os erros agora informam o documento ou a chave que falhou. Os dados já gravados não tinham repetição.
+- 29/12/2026, na Parte 4: a justificativa da partição dizia que o filtro por `status` aparece em toda consulta de consumo. O assistente ficou diferente: ele lê as duas partições direto do S3, porque o índice da busca usa todos os chunks, e `buscar()` exclui os revogados. A partição continua valendo para as consultas no Athena sobre regras em vigor, como `sql/03_regras_vigentes_trabalho_remoto.sql`.
 
 ## Uso de IA
 
