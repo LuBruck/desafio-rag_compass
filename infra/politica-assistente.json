@@ -7,8 +7,7 @@
       "Action": "s3:GetObject",
       "Resource": [
         "arn:aws:s3:::${BUCKET}/trusted/documentos/documentos.parquet",
-        "arn:aws:s3:::${BUCKET}/trusted/chunks/status=vigente/chunks.parquet",
-        "arn:aws:s3:::${BUCKET}/trusted/chunks/status=revogada/chunks.parquet"
+        "arn:aws:s3:::${BUCKET}/trusted/chunks/status=vigente/chunks.parquet"
       ]
     },
     {

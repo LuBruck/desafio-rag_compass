@@ -11,7 +11,7 @@ Dimensão 5 da rubrica (Assistente no Bedrock). O nível 3 exige geração via B
 ## Arquitetura
 
 1. O usuário invoca a função `horizonte-assistente` com uma pergunta e a versão desejada: `extrativa` ou `gerada`.
-2. A função lê as tabelas `documentos` e `chunks` da zona `trusted`, junta o título a cada chunk e monta o índice TF-IDF.
+2. A função lê, na zona `trusted`, a tabela `documentos` e a partição vigente de `chunks`, junta o título a cada chunk e monta o índice TF-IDF.
 3. `buscar()` devolve o trecho vigente mais similar, com o score.
 4. Se o score for menor que 0.33, a função devolve `nao_encontrado` sem chamar o modelo.
 5. Na versão gerada, o modelo recebe a pergunta e o trecho. Se o trecho não responder, ele escreve `SEM_RESPOSTA`, e a função devolve `nao_encontrado`.
@@ -43,9 +43,9 @@ Um script local invoca a função para as 10 perguntas, nas duas versões, e mon
 - **Quando eu mudaria:** com um corpus grande e perguntas que exigem vários documentos, uma técnica com etapas extras poderia compensar. Aqui são 46 seções, `buscar()` não pode mudar e a busca acerta as 9 perguntas na primeira posição.
 
 ### D4: leitura de `trusted/` a cada execução
-- **Escolha:** ler os três arquivos Parquet de `trusted/` direto do S3, em toda invocação, com a biblioteca `fastparquet`.
+- **Escolha:** ler dois arquivos Parquet de `trusted/`, `documentos` e os chunks vigentes (D7), direto do S3, em toda invocação, com a biblioteca `fastparquet`.
 - **Alternativas:** ler o CSV e os documentos de `raw/`; consultar as tabelas pelo Athena; ler com `pyarrow`; guardar o índice na memória entre execuções.
-- **O que ganho:** o assistente usa o dado que passou pelas validações da Parte 3, sem repetir a divisão em seções. A permissão cobre só três arquivos, sem listar o bucket. Com o Athena, seriam necessárias permissões do Athena, do Glue e de gravação de resultados. Com `pyarrow`, o pacote teria 389 MB, acima do limite.
+- **O que ganho:** o assistente usa o dado que passou pelas validações da Parte 3, sem repetir a divisão em seções. A permissão cobre só dois arquivos, sem listar o bucket. Com o Athena, seriam necessárias permissões do Athena, do Glue e de gravação de resultados. Com `pyarrow`, o pacote teria 389 MB, acima do limite.
 - **O que perco:** uma dependência nova. Uma mudança em `raw/`, inclusive uma revogação, só chega às respostas depois que a transformação roda, e hoje ela é manual.
 - **Quando eu mudaria:** o usuário propôs guardar o índice pronto em `refined/`, gravado por outra Lambda. A decisão foi adiada depois da medição na AWS (veja "Mudanças em relação ao plano"). A proposta está em `docs/melhorias-futuras.md`.
 
@@ -63,10 +63,17 @@ Um script local invoca a função para as 10 perguntas, nas duas versões, e mon
 - **O que perco:** não é automático, e o critério é de uma pessoa só.
 - **Quando eu mudaria:** com centenas de respostas.
 
+### D7: leitura só dos vigentes
+- **Escolha:** a função lê `documentos` e a partição `status=vigente` de `chunks`. A role não tem acesso à partição `status=revogada`, e o índice TF-IDF usa os 43 chunks vigentes.
+- **Alternativas:** ler as duas partições, com o índice dos 46 chunks (ADR-011, a primeira versão desta Parte); permitir a pasta `status=vigente/` inteira, em vez do arquivo.
+- **O que ganho:** menor privilégio. Um revogado fica fora da resposta por três proteções: a política, a checagem entre as tabelas e o filtro de `buscar()`, que usa o `status` de `documentos`. Há também uma leitura a menos no S3.
+- **O que perco:** a Lambda e o assistente local, que segue a ADR-011, têm scores um pouco diferentes (P02: 0.49 e 0.47). Revogar uma política passa a mudar o score das outras. Em uma simulação local, revogar a POL-001 ou o FAQ-001 levou a P05 de 0.331 para menos de 0.330, e ela viraria `nao_encontrado`. Depois de uma revogação, é preciso rodar `comparar.py` de novo.
+- **Quando eu mudaria:** se o assistente precisasse responder sobre regras antigas.
+
 ## Regras desta Parte
 - `src/busca.py` não muda, e o limiar continua em 0.33.
 - `FONTE` e `SCORE` vêm de `buscar()`. Quando o status é `nao_encontrado`, `FONTE` é `nenhuma`.
-- Se `documentos` e `chunks` discordarem sobre um documento ou o status dele, a função para com erro. Isso cobre uma transformação interrompida no meio da gravação.
+- Se os documentos vigentes de `documentos` não forem os mesmos da partição vigente de `chunks`, a função para com erro. Um revogado que ainda esteja nessa partição também é erro. Isso cobre uma transformação interrompida no meio da gravação.
 - Se o Bedrock falhar, a função para com erro. Ela não troca para a versão extrativa em silêncio.
 - As medidas de custo e latência ficam fora dos cinco campos. A latência separa a leitura do S3, a montagem do índice, o modelo e o total.
 - A primeira execução, mais lenta, é registrada à parte e não entra na comparação de latência.
@@ -77,12 +84,12 @@ Um script local invoca a função para as 10 perguntas, nas duas versões, e mon
 | Recurso | Para que serve | Permissão necessária | Custo esperado | Como remover |
 |---|---|---|---|---|
 | Função `horizonte-assistente` | Responder às perguntas | Usuário: criar e invocar | Dentro do nível gratuito esperado | `terraform destroy` |
-| Role `horizonte-assistente-role` | Identidade da função | Ler os três arquivos Parquet de `trusted/`, invocar um modelo e escrever os próprios logs | Sem custo | `terraform destroy` |
+| Role `horizonte-assistente-role` | Identidade da função | Ler `documentos` e a partição vigente de `chunks`, invocar um modelo e escrever os próprios logs | Sem custo | `terraform destroy` |
 | Log group `/aws/lambda/horizonte-assistente` | Logs, com retenção de 14 dias | Usuário: criar | Centavos, no máximo | `terraform destroy` |
 | Objeto `artefatos/assistente.zip` | Pacote da função, mais de 60 MB | Usuário: gravar no bucket | Cerca de US$ 0,002 por mês | `terraform destroy` |
 | Chamadas ao Nova Lite | Escrever as respostas | Role: `bedrock:InvokeModel` só nesse modelo | Cerca de US$ 0,0003 por rodada de 9 chamadas (300 tokens de entrada e 60 de saída cada) | Não se aplica |
 
-Os preços do Bedrock vieram da lista pública de preços da AWS para `us-east-1`, em 29/12/2026. O custo real será calculado com os tokens medidos.
+Os preços do Bedrock vieram da lista pública de preços da AWS para `us-east-1`, em 29/12/2026. O custo medido do modelo foi de US$ 0,000122 nas 10 perguntas da versão gerada (1.509 tokens de entrada e 129 de saída), sem contar a Lambda nem o S3.
 
 ## Mudanças em relação ao plano
 - 29/12/2026, no desenho: a IA recomendou um script local com role própria, por supor que a Lambda exigiria imagem de contêiner. O usuário quis tudo na nuvem, e a medição do pacote mostrou que o `.zip` cabe.
@@ -93,6 +100,8 @@ Os preços do Bedrock vieram da lista pública de preços da AWS para `us-east-1
 - 29/12/2026, na execução: um teste do usuário com outras palavras, "E eu posso pedir minhas ferias com quantos dias antes?", deu `nao_encontrado`, embora a resposta exista. A busca trouxe outro trecho em primeiro lugar, e o modelo recusou. `buscar()` não pode mudar, então o caso ficou como limite conhecido.
 - 29/12/2026, no fechamento: a justificativa da partição em `saidas.md` (2.4) dizia que o assistente filtraria por `status` na leitura. Foi corrigida: ele lê as duas partições direto do S3.
 - 29/12/2026, na revisão do código: `comparar.py` só conferia o `STATUS` e a `FONTE` esperados na versão extrativa. Passou a conferir as duas versões, e uma recusa indevida do modelo agora aparece como divergência. O resultado registrado não muda: as 9 respostas geradas deram `encontrado`.
+- 29/12/2026, depois do fechamento: a função deixou de ler a partição revogada (D7), por proposta do usuário. A ADR-011 deixa de valer na Lambda e continua no assistente local. Nas 10 perguntas e na do dentista, a fonte e o status não mudaram. A redação da P06 mudou, e o usuário a julgou fiel. As demais respostas são idênticas, e o julgamento anterior foi mantido. Medianas da versão gerada: leitura de 107 para 80 ms e total de 459 para 440 ms, com uma só medição por pergunta.
+- 29/12/2026, na mesma correção: o `apply` e os testes na AWS foram rodados pela IA, com autorização do usuário para cada etapa. A regra do projeto é o usuário rodar.
 
 Para a questão 2 de `reflexao.md`: o usuário apontou a P02 como a resposta gerada pior que a extrativa, porque omite os dias presenciais obrigatórios e pode confundir quem pergunta.
 
@@ -108,8 +117,9 @@ Ferramenta: Claude Code.
 | Claude Haiku 5.5 | Rejeitada: Amazon Nova Lite (D2) | É mais que suficiente para o objetivo do assistente, principalmente pelo custo baixo. Seria interessante comparar as respostas de vários modelos para a mesma pergunta |
 | Ler os documentos de `raw/` | Rejeitada: leitura de `trusted/` (D4) | O enunciado fala em bucket, e não em `raw/`. Em `trusted/`, o dado já passou por verificações e está separado em chunks vigentes e revogados, o que simplifica o trabalho |
 | Marcador `SEM_RESPOSTA` como segunda barreira (D3) | Aceita | Os testes mostraram trechos com score bom que não respondiam à pergunta. O marcador reduz esse problema sem alterar `buscar()` |
+| Adiar a restrição da leitura aos vigentes | Rejeitada: feita agora, por proposta do usuário (D7) | Menor privilégio: os revogados nunca entram na resposta, então a role não precisa lê-los |
 
-Como o resultado foi validado: 16 cenários com `assert`, com S3, Bedrock e Lambda simulados, rodados no projeto e dentro do pacote; `terraform plan` conferido antes de cada `apply`; hash do pacote igual ao da AWS; acesso negado com erro real; 22 respostas reais conferidas por `comparar.py`; fidelidade julgada pelo usuário.
+Como o resultado foi validado: 18 cenários com `assert`, com S3, Bedrock e Lambda simulados, rodados no projeto e dentro do pacote; 1 cenário em `verificar_transformacao.py`, em que o assistente lê os Parquet gerados pela transformação real; `terraform plan` conferido antes de cada `apply`; hash do pacote igual ao da AWS; acesso negado com erro real; 22 respostas reais conferidas por `comparar.py`; fidelidade julgada pelo usuário.
 
 ## Critério de pronto
 - [x] Evidência em `saidas.md` com saída real

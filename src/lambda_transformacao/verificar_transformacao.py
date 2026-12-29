@@ -21,13 +21,15 @@ import pyarrow.parquet as pq
 
 RAIZ = Path(__file__).resolve().parents[2]
 # No fim do caminho, para nenhum módulo de src/ encobrir uma biblioteca.
-sys.path.append(str(RAIZ / "src"))
+sys.path += [str(RAIZ / "src"), str(RAIZ)]
 
 boto3_falso = types.ModuleType("boto3")
 sys.modules["boto3"] = boto3_falso
 
 import handler  # noqa: E402  (depende do módulo falso acima)
 from chunking import gerar_chunks  # noqa: E402
+from src.carregamento import carregar_documentos  # noqa: E402
+from src.lambda_assistente.leitura import ler_chunks  # noqa: E402
 
 DOCUMENTOS = "trusted/documentos/documentos.parquet"
 VIGENTES = "trusted/chunks/status=vigente/chunks.parquet"
@@ -285,12 +287,23 @@ def verificar_falha_na_gravacao() -> None:
         raise AssertionError("o handler engoliu a falha de gravação")
 
 
+def verificar_leitura_do_assistente(s3: S3Falso) -> None:
+    """O assistente lê o que a transformação grava, e a partição revogada nem existe para ele."""
+    sem_revogados = {c: b for c, b in s3.gravados.items() if c != REVOGADOS}
+    obtido = ler_chunks(S3Falso(sem_revogados), "simulado")
+    local = gerar_chunks(carregar_documentos())
+    esperado = local.loc[local["status"] == "vigente", obtido.columns].reset_index(drop=True)
+    assert len(obtido) == 43 and obtido.to_dict("list") == esperado.to_dict("list"), obtido
+    print("ok: assistente lê os Parquet reais sem a partição revogada -> mesmos 43 chunks do local")
+
+
 if __name__ == "__main__":
     os.environ["BUCKET"] = "simulado"
     simulado = verificar_insumos_reais()
     verificar_schemas(simulado)
     verificar_chunks(simulado)
     verificar_reexecucao(simulado)
+    verificar_leitura_do_assistente(simulado)
     verificar_sem_revogados()
     verificar_falha_na_gravacao()
     verificar_falhas()

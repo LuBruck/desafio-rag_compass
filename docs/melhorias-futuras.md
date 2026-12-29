@@ -22,7 +22,7 @@ A exceção é a última seção, "Teste do fluxo completo, ao final": ela não 
 | 5 | SQS com fila de falhas | Eventos que falham não se perdem | Filas, permissões e custo a estimar |
 | A decidir | Índice TF-IDF pronto em `refined/` | O assistente não monta o índice a cada pergunta, e a zona `refined` passa a ter uso | Mais uma Lambda, uma role e um arquivo que pode ficar desatualizado |
 
-O índice em `refined/` não entrou na ordem: a decisão foi adiada em 29/12/2026. A medição na AWS mostrou 4 ms para montar o índice, de 459 ms no total da versão gerada (medianas).
+O índice em `refined/` não entrou na ordem: a decisão foi adiada em 29/12/2026. A medição na AWS mostrou 4 ms para montar o índice, de 459 ms no total da versão gerada (medianas). Depois que o assistente passou a ler só os vigentes, foram 5 ms de 440 ms.
 
 ### 1. EventBridge
 O supervisor aprovou, desde que o disparo continue sendo a chegada do arquivo em `raw/`. Cuidados:
@@ -86,10 +86,10 @@ Proposta do usuário em 29/12/2026, com intenção de implementar.
 
 **Fluxo:**
 1. A transformação grava `documentos` e `chunks` em `trusted/`.
-2. Uma Lambda nova lê as duas tabelas, monta os chunks com título e o índice TF-IDF, e grava tudo em um só arquivo em `refined/`.
+2. Uma Lambda nova lê `documentos` e a partição vigente de `chunks`, monta os chunks com título e o índice TF-IDF, e grava tudo em um só arquivo em `refined/`.
 3. O assistente lê esse arquivo, em vez de ler as tabelas e montar o índice.
 
-**O que a medição local mostrou (29/12/2026, sem o tempo do S3):**
+**O que a medição local mostrou (29/12/2026, sem o tempo do S3, quando o assistente ainda lia três arquivos):**
 
 | Etapa | Tempo |
 |---|---|
@@ -97,7 +97,7 @@ Proposta do usuário em 29/12/2026, com intenção de implementar.
 | Montar o índice | 3,9 ms |
 | Carregar o índice pronto | 0,2 ms |
 
-O ganho local é de cerca de 10 ms por pergunta, além de duas leituras a menos no S3. A chamada de teste ao modelo levou 341 ms. A primeira execução não deve ficar mais rápida, porque `buscar()` continua precisando do scikit-learn.
+O ganho local é de cerca de 10 ms por pergunta, além de uma leitura a menos no S3. A chamada de teste ao modelo levou 341 ms. A primeira execução não deve ficar mais rápida, porque `buscar()` continua precisando do scikit-learn.
 
 **Como decidir:** comparar, na Lambda, `latencia_leitura_ms` e `latencia_indice_ms` com `latencia_total_ms`. Mesmo com ganho pequeno, a proposta pode valer por dar uso à zona `refined` e deixar o assistente só com a consulta.
 

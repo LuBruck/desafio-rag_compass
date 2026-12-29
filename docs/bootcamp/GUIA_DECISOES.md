@@ -190,6 +190,7 @@ Zip final: `Desafio_Bootcamp_SEP26_SeuNome.zip` com código, `pyproject.toml`, `
 ### ADR-011 — Escopo do fit · Aceito
 - **Decisão:** `fit` em todos os chunks (inclusive da POL-004); filtro de vigência na busca, como o enunciado descreve.
 - **Consequência conhecida:** a POL-004 divide vocabulário com a POL-005 e reduz o IDF de termos como "remoto". Documentar o efeito; não é defeito.
+- **Fase 2:** continua valendo no assistente local. A Lambda lê e indexa só os vigentes: decisão D7 de `docs/partes/parte-4.md`.
 
 ### ADR-012 — Busca (P3) · Aceito
 - `buscar(pergunta, k=3, incluir_revogados=False) -> pd.DataFrame` com `doc_id, titulo, secao, status, score, texto`.

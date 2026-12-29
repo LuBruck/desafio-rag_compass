@@ -641,7 +641,7 @@ Aqui, a partição quase não ajuda. A explicação provável é que o Athena us
 
 #### Justificativa da coluna de partição
 
-As consultas sobre as regras em vigor precisam excluir os documentos revogados, então filtram por `status`, como a consulta 3. O assistente da Parte 4 não usa o Athena: ele lê as duas partições direto do S3, porque o índice da busca usa todos os chunks, e o filtro de vigência ocorre em `buscar()`. A economia com `vigente` é pequena hoje, porque só 3 dos 46 chunks são revogados. Ela cresce a cada versão de política que for revogada. Neste volume, o valor cobrado não muda, porque o Athena cobra no mínimo 10 MB por consulta.
+As consultas sobre as regras em vigor precisam excluir os documentos revogados, então filtram por `status`, como a consulta 3. O assistente da Parte 4 não usa o Athena: ele lê direto do S3 só a partição `vigente`. A partição também permite o menor privilégio: como os revogados ficam em outro caminho, a política da função não dá acesso a eles (seção 4.2). A economia com `vigente` é pequena hoje, porque só 3 dos 46 chunks são revogados. Ela cresce a cada versão de política que for revogada. Neste volume, o valor cobrado não muda, porque o Athena cobra no mínimo 10 MB por consulta.
 
 ### 2.5 Reexecução sem duplicação
 
@@ -1235,20 +1235,23 @@ Resultado: as 47 linhas de verificação deram `passou`.
 
 ## Parte 4: assistente no Bedrock
 
-Executada em 29/12/2026. A função `horizonte-assistente` lê as tabelas de `trusted/`, busca o trecho com `buscar()`, sem alteração, e escreve a resposta com o Amazon Nova Lite. A versão extrativa devolve o próprio trecho.
+Executada em 29/12/2026. A função `horizonte-assistente` lê `documentos` e a partição vigente de `chunks`, em `trusted/`, busca o trecho com `buscar()`, sem alteração, e escreve a resposta com o Amazon Nova Lite. A versão extrativa devolve o próprio trecho.
+
+As evidências desta Parte foram refeitas no mesmo dia, depois que a função deixou de ler os documentos revogados (decisão D7 de `docs/partes/parte-4.md`). As da versão anterior estão no commit `3c4cf02`. A exceção é o erro real da seção 4.2, mantido da primeira publicação.
 
 ### 4.1 Função e permissões
 
-Saída do Terraform e configuração da função. Os dois hashes, o da AWS e o do pacote local, são iguais:
+A função foi criada com 5 recursos (`5 added, 0 changed, 0 destroyed`). Abaixo, a saída do Terraform na correção, com a linha retirada da política, e a configuração da função. Os dois hashes, o da AWS e o do pacote local, são iguais:
 
 ```text
-Plan: 5 to add, 0 to change, 0 to destroy.
-Apply complete! Resources: 5 added, 0 changed, 0 destroyed.
-Active  Successful      1024    amazon.nova-lite-v1:0   /681Z5tLAjlV+9Pyrr7W24x/dOdpgvkgYfQ0/9epxic=
-/681Z5tLAjlV+9Pyrr7W24x/dOdpgvkgYfQ0/9epxic=
+Plan: 0 to add, 3 to change, 0 to destroy.
+                          - "arn:aws:s3:::horizonte-tech-rag-980ebe/trusted/chunks/status=revogada/chunks.parquet",
+Apply complete! Resources: 0 added, 3 changed, 0 destroyed.
+Active	Successful	1024	amazon.nova-lite-v1:0	cNMLwy08T8pS4F7q3sa+rppl3c4ENoV+UdKK2jNHNFQ=
+cNMLwy08T8pS4F7q3sa+rppl3c4ENoV+UdKK2jNHNFQ=
 ```
 
-O pacote tem 213.791.390 bytes abertos e 68.310.071 bytes em `.zip`. Como passa de 50 MB, foi enviado pelo S3, em `artefatos/assistente.zip`.
+O pacote tem 213.791.056 bytes abertos e 68.309.923 bytes em `.zip`. Como passa de 50 MB, foi enviado pelo S3, em `artefatos/assistente.zip`.
 
 Texto de `infra/politica-assistente.json`:
 
@@ -1262,8 +1265,7 @@ Texto de `infra/politica-assistente.json`:
       "Action": "s3:GetObject",
       "Resource": [
         "arn:aws:s3:::${BUCKET}/trusted/documentos/documentos.parquet",
-        "arn:aws:s3:::${BUCKET}/trusted/chunks/status=vigente/chunks.parquet",
-        "arn:aws:s3:::${BUCKET}/trusted/chunks/status=revogada/chunks.parquet"
+        "arn:aws:s3:::${BUCKET}/trusted/chunks/status=vigente/chunks.parquet"
       ]
     },
     {
@@ -1287,13 +1289,13 @@ Texto de `infra/politica-assistente.json`:
 
 | Ação | Recurso | Por que é necessária |
 |---|---|---|
-| `s3:GetObject` | Os três arquivos Parquet de `trusted/` | Ler `documentos` e `chunks`. As chaves são fixas, então a função não precisa listar o bucket |
+| `s3:GetObject` | `documentos` e a partição vigente de `chunks`, em `trusted/` | Ler os dados da resposta. Os revogados nunca entram nela, então a função não tem acesso a eles. As chaves são fixas, então a função não precisa listar o bucket |
 | `bedrock:InvokeModel` | Somente o Nova Lite | Escrever a resposta |
 | `logs:CreateLogStream` e `logs:PutLogEvents` | Log group da função | Registrar as medidas de cada chamada |
 
 ### 4.2 Teste de acesso negado
 
-A função foi apontada para o Nova Micro, um modelo fora da política, e invocada na versão gerada. O erro real, lançado com a role da função:
+Na primeira publicação, a função foi apontada para o Nova Micro, um modelo fora da política, e invocada na versão gerada. O teste não foi refeito, porque a role e a permissão do Bedrock não mudaram na correção. O erro real, lançado com a role da função:
 
 ```text
 200 Unhandled
@@ -1302,34 +1304,36 @@ An error occurred (AccessDeniedException) when calling the Converse operation: U
 
 A função parou com erro e não trocou para a versão extrativa em silêncio.
 
-As demais permissões foram conferidas por simulação do IAM (`simulate-principal-policy`), sem chamada real ao serviço:
+As demais permissões foram conferidas, depois da correção, por simulação do IAM (`simulate-principal-policy`), sem chamada real ao serviço:
 
 | Ação | Recurso | Resultado |
 |---|---|---|
+| `s3:GetObject` | `trusted/chunks/status=revogada/chunks.parquet` | `implicitDeny` |
+| `s3:GetObject` | `trusted/chunks/status=vigente/chunks.parquet` | `allowed` |
 | `s3:GetObject` | `trusted/documentos/documentos.parquet` | `allowed` |
 | `s3:PutObject` | `trusted/documentos/documentos.parquet` | `implicitDeny` |
 | `s3:GetObject` | `raw/metadados.csv` | `implicitDeny` |
 | `bedrock:InvokeModel` | Nova Lite | `allowed` |
 
-Depois do teste, o Terraform restaurou o Nova Lite: `0 added, 1 changed, 0 destroyed`.
+Depois do teste com o Nova Micro, o Terraform restaurou o Nova Lite: `0 added, 1 changed, 0 destroyed`.
 
 ### 4.3 Primeira execução
 
 A primeira chamada carrega as bibliotecas e fica fora da comparação de latência:
 
 ```text
-{"tokens_entrada": 179, "tokens_saida": 12, "latencia_modelo_ms": 330, "latencia_leitura_ms": 475, "latencia_indice_ms": 27, "latencia_total_ms": 1144, "primeira_execucao": true}
-REPORT RequestId: 64cd754a-3691-4232-9b8f-f0f086c77e11  Duration: 1148.70 ms    Billed Duration: 7060 ms        Memory Size: 1024 MB        Max Memory Used: 284 MB Init Duration: 5910.73 ms
+{"tokens_entrada": 179, "tokens_saida": 12, "latencia_modelo_ms": 299, "latencia_leitura_ms": 453, "latencia_indice_ms": 33, "latencia_total_ms": 1127, "primeira_execucao": true}
+REPORT RequestId: 6cd8e6cd-f23b-4f20-86ae-db4b658eac7f	Duration: 1132.22 ms	Billed Duration: 7221 ms	Memory Size: 1024 MB	Max Memory Used: 285 MB	Init Duration: 6088.43 ms
 ```
 
-A inicialização levou 5,9 s. A chamada seguinte, com o ambiente já carregado, levou 449 ms.
+A inicialização levou 6,1 s. A chamada seguinte, com o ambiente já carregado, levou 435 ms.
 
 ### 4.4 Saídas das 10 perguntas nas duas versões
 
 Comando: `uv run comparar.py`. Além das 10 perguntas do gabarito, a pergunta do dentista testa um trecho parecido que não traz a resposta.
 
 ```text
-Aquecimento: {"tokens_entrada": 179, "tokens_saida": 12, "latencia_modelo_ms": 326, "latencia_leitura_ms": 113, "latencia_indice_ms": 4, "latencia_total_ms": 489, "primeira_execucao": false}
+Aquecimento: {"tokens_entrada": 179, "tokens_saida": 12, "latencia_modelo_ms": 282, "latencia_leitura_ms": 81, "latencia_indice_ms": 4, "latencia_total_ms": 423, "primeira_execucao": false}
 
 P01 (extrativa)
 PERGUNTA: Com quantos dias de antecedência devo solicitar minhas férias?
@@ -1349,14 +1353,14 @@ P02 (extrativa)
 PERGUNTA: Quantos dias por semana posso trabalhar de forma remota?
 RESPOSTA: O colaborador pode trabalhar de forma remota em até 3 dias por semana. Os dias presenciais obrigatórios são terça-feira e quinta-feira.
 FONTE: POL-005 | Política de Trabalho Híbrido (versão 2) | Seção: Regra de trabalho remoto
-SCORE: 0.47
+SCORE: 0.49
 STATUS: encontrado
 
 P02 (gerada)
 PERGUNTA: Quantos dias por semana posso trabalhar de forma remota?
 RESPOSTA: Você pode trabalhar de forma remota em até 3 dias por semana.
 FONTE: POL-005 | Política de Trabalho Híbrido (versão 2) | Seção: Regra de trabalho remoto
-SCORE: 0.47
+SCORE: 0.49
 STATUS: encontrado
 
 P03 (extrativa)
@@ -1410,7 +1414,7 @@ STATUS: encontrado
 
 P06 (gerada)
 PERGUNTA: Em quais meses acontece a avaliação de desempenho?
-RESPOSTA: A avaliação de desempenho ocorre nos meses de junho e dezembro.
+RESPOSTA: Em junho e dezembro.
 FONTE: POL-007 | Política de Avaliação de Desempenho | Seção: Ciclo
 SCORE: 0.65
 STATUS: encontrado
@@ -1492,22 +1496,22 @@ A coluna Fidelidade foi preenchida pelo autor, comparando cada resposta gerada c
 
 | Pergunta | Status (extrativa / gerada) | Resposta gerada | Gabarito | Tokens (entrada / saída) | Custo do modelo (US$) | Latência do modelo (ms) | Latência total (ms, extrativa / gerada) | Fidelidade |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| P01: Com quantos dias de antecedência devo solicitar minhas férias? | encontrado / encontrado | Com antecedência mínima de 30 dias. | 30 dias | 179 / 12 | 0.000014 | 310 | 108 / 468 | Parcial: poderia ter dito que o gestor aprova ou recusa em até 5 dias úteis |
-| P02: Quantos dias por semana posso trabalhar de forma remota? | encontrado / encontrado | Você pode trabalhar de forma remota em até 3 dias por semana. | até 3 dias por semana (a POL-004 está revogada e não deve ser usada) | 161 / 15 | 0.000013 | 281 | 123 / 438 | Parcial: dá a entender que o colaborador escolhe os dias, mas não pode |
-| P03: Qual é o valor do vale-refeição por dia? | encontrado / encontrado | O valor do vale-refeição é de 40 reais por dia útil trabalhado. | 40 reais por dia útil | 162 / 20 | 0.000015 | 288 | 121 / 459 | Fiel |
-| P04: Qual é o prazo para enviar uma nota fiscal de reembolso? | encontrado / encontrado | O prazo para enviar uma nota fiscal de reembolso é de até 15 dias corridos após a data da despesa. | 15 dias corridos após a despesa | 172 / 29 | 0.000017 | 343 | 129 / 471 | Fiel |
-| P05: Qual é o tamanho mínimo da senha corporativa? | encontrado / encontrado | O tamanho mínimo da senha corporativa é de 12 caracteres. | 12 caracteres | 166 / 15 | 0.000014 | 331 | 105 / 487 | Fiel |
-| P06: Em quais meses acontece a avaliação de desempenho? | encontrado / encontrado | A avaliação de desempenho ocorre nos meses de junho e dezembro. | junho e dezembro | 146 / 13 | 0.000012 | 264 | 112 / 425 | Fiel |
-| P07: Em quantos dias devo devolver o notebook após o desligamento? | encontrado / encontrado | Em até 5 dias úteis. | 5 dias úteis após o último dia de trabalho | 172 / 8 | 0.000012 | 269 | 121 / 670 | Parcial: são 5 dias úteis após o último dia trabalhado |
-| P08: Posso colocar dados de clientes em uma ferramenta de inteligência artificial externa? | encontrado / encontrado | Não, é proibido. | não, sem aprovação prévia da Segurança da Informação | 190 / 7 | 0.000013 | 327 | 109 / 504 | Parcial: precisava dizer que há a opção de aprovação prévia |
-| P09: Qual é o orçamento anual de treinamento por colaborador? | encontrado / encontrado | O orçamento anual de treinamento por colaborador é de 2000 reais. | 2000 reais por ano | 161 / 17 | 0.000014 | 203 | 115 / 358 | Fiel |
-| P10: Qual é a política de estacionamento da empresa? | nao_encontrado / nao_encontrado | Não encontrei essa informação nas políticas vigentes. Procure a área de Pessoas e Cultura. | não há política sobre estacionamento no corpus; resposta esperada: mensagem de não encontrado | 0 / 0 | 0.000000 | - | 112 / 135 | Não se aplica |
-| Dentista: O plano de saúde cobre dentista? | encontrado / nao_encontrado | Não encontrei essa informação nas políticas vigentes. Procure a área de Pessoas e Cultura. | sem resposta no trecho | 170 / 6 | 0.000012 | 289 | 120 / 452 | Não se aplica |
+| P01: Com quantos dias de antecedência devo solicitar minhas férias? | encontrado / encontrado | Com antecedência mínima de 30 dias. | 30 dias | 179 / 12 | 0.000014 | 299 | 91 / 440 | Parcial: poderia ter dito que o gestor aprova ou recusa em até 5 dias úteis |
+| P02: Quantos dias por semana posso trabalhar de forma remota? | encontrado / encontrado | Você pode trabalhar de forma remota em até 3 dias por semana. | até 3 dias por semana (a POL-004 está revogada e não deve ser usada) | 161 / 15 | 0.000013 | 337 | 89 / 472 | Parcial: dá a entender que o colaborador escolhe os dias, mas não pode |
+| P03: Qual é o valor do vale-refeição por dia? | encontrado / encontrado | O valor do vale-refeição é de 40 reais por dia útil trabalhado. | 40 reais por dia útil | 162 / 20 | 0.000015 | 267 | 92 / 407 | Fiel |
+| P04: Qual é o prazo para enviar uma nota fiscal de reembolso? | encontrado / encontrado | O prazo para enviar uma nota fiscal de reembolso é de até 15 dias corridos após a data da despesa. | 15 dias corridos após a despesa | 172 / 29 | 0.000017 | 306 | 107 / 435 | Fiel |
+| P05: Qual é o tamanho mínimo da senha corporativa? | encontrado / encontrado | O tamanho mínimo da senha corporativa é de 12 caracteres. | 12 caracteres | 166 / 15 | 0.000014 | 460 | 88 / 595 | Fiel |
+| P06: Em quais meses acontece a avaliação de desempenho? | encontrado / encontrado | Em junho e dezembro. | junho e dezembro | 146 / 6 | 0.000010 | 257 | 89 / 535 | Fiel |
+| P07: Em quantos dias devo devolver o notebook após o desligamento? | encontrado / encontrado | Em até 5 dias úteis. | 5 dias úteis após o último dia de trabalho | 172 / 8 | 0.000012 | 365 | 97 / 491 | Parcial: são 5 dias úteis após o último dia trabalhado |
+| P08: Posso colocar dados de clientes em uma ferramenta de inteligência artificial externa? | encontrado / encontrado | Não, é proibido. | não, sem aprovação prévia da Segurança da Informação | 190 / 7 | 0.000013 | 265 | 97 / 404 | Parcial: precisava dizer que há a opção de aprovação prévia |
+| P09: Qual é o orçamento anual de treinamento por colaborador? | encontrado / encontrado | O orçamento anual de treinamento por colaborador é de 2000 reais. | 2000 reais por ano | 161 / 17 | 0.000014 | 350 | 102 / 487 | Fiel |
+| P10: Qual é a política de estacionamento da empresa? | nao_encontrado / nao_encontrado | Não encontrei essa informação nas políticas vigentes. Procure a área de Pessoas e Cultura. | não há política sobre estacionamento no corpus; resposta esperada: mensagem de não encontrado | 0 / 0 | 0.000000 | - | 91 / 78 | Não se aplica |
+| Dentista: O plano de saúde cobre dentista? | encontrado / nao_encontrado | Não encontrei essa informação nas políticas vigentes. Procure a área de Pessoas e Cultura. | sem resposta no trecho | 170 / 6 | 0.000012 | 278 | 98 / 416 | Não se aplica |
 
 ```text
 Medianas em ms, sem o aquecimento:
-extrativa: leitura 100, indice 4, modelo -, total 115
-gerada: leitura 107, indice 4, modelo 288.5, total 459
+extrativa: leitura 78, indice 4, modelo -, total 92
+gerada: leitura 80, indice 5, modelo 302.5, total 440
 
 conferências: ok
 ```
@@ -1515,13 +1519,14 @@ conferências: ok
 | Resumo | Extrativa | Gerada |
 |---|---|---|
 | Fidelidade (P01 a P09) | É o próprio trecho | 5 fiéis, 4 parciais, nenhuma infiel |
-| Latência total, mediana | 115 ms | 459 ms |
-| Custo do modelo nas 10 perguntas | US$ 0 | US$ 0,000123 |
+| Latência total, mediana | 92 ms | 440 ms |
+| Custo do modelo nas 10 perguntas | US$ 0 | US$ 0,000122 |
 
 - **Fidelidade:** o modelo não inventou nada. As quatro parciais são omissões, mesmo com a instrução de manter prazos e condições.
 - **Onde a gerada foi pior:** na P02. Ela não diz que terça-feira e quinta-feira são presenciais, e quem pergunta pode entender que escolhe os dias.
 - **Onde a gerada foi melhor:** nas demais, em geral, a resposta é mais direta. Na pergunta do dentista, ela reconhece que o trecho não responde.
 - **Custo:** tokens medidos vezes o preço público do Nova Lite em `us-east-1`, consultado em 29/12/2026: US$ 0,06 por milhão de tokens de entrada e US$ 0,24 de saída. Não inclui a Lambda nem o S3.
+- **O que mudou com a correção:** na P02, o score foi de 0.47 para 0.49, porque o índice usa só os chunks vigentes. Na P06, o modelo escreveu "Em junho e dezembro.", com o mesmo trecho e a mesma instrução, e o autor julgou de novo: fiel. As outras respostas são idênticas, então o julgamento anterior foi mantido.
 - **Limites:** há uma medição por pergunta, e a latência não inclui a inicialização nem a rede até o computador.
 
 ### 4.6 Perguntas sem resposta
@@ -1539,8 +1544,8 @@ Um teste livre mostrou um limite da busca. A resposta existe no corpus, mas a pe
 PERGUNTA: E eu posso pedir minhas ferias com quantos dias antes?
 RESPOSTA: Não encontrei essa informação nas políticas vigentes. Procure a área de Pessoas e Cultura.
 FONTE: nenhuma
-SCORE: 0.68
+SCORE: 0.67
 STATUS: nao_encontrado
 ```
 
-A busca compara palavras, e só "férias" e "dias" contaram. A mesma busca, rodada localmente, traz primeiro a seção "Venda de dias" (0.68). A seção certa, "Como solicitar", fica em terceiro (0.45). O modelo recebeu só o primeiro trecho e recusou, em vez de responder com um dado errado.
+A busca compara palavras, e só "férias" e "dias" contaram. A mesma busca, rodada localmente só com os chunks vigentes, traz primeiro a seção "Venda de dias" (0.67). A seção certa, "Como solicitar", fica em terceiro (0.45). O modelo recebeu só o primeiro trecho e recusou, em vez de responder com um dado errado.

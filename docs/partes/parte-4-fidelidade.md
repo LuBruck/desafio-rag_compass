@@ -6,6 +6,8 @@ Respostas reais da execução de 29/12/2026. Preencha a linha **Julgamento** com
 - **Parcial:** está no trecho, mas falta uma condição importante.
 - **Infiel:** diz algo que o trecho não sustenta.
 
+A execução foi refeita no mesmo dia, depois que a função deixou de ler os documentos revogados. Só a resposta da P06 mudou, e ela foi julgada de novo. As outras são idênticas, então o julgamento abaixo vale para as duas execuções.
+
 ## P01: Com quantos dias de antecedência devo solicitar minhas férias?
 
 **Resposta gerada:** Com antecedência mínima de 30 dias.
@@ -77,6 +79,10 @@ Respostas reais da execução de 29/12/2026. Preencha a linha **Julgamento** com
 **Gabarito:** junho e dezembro
 
 **Julgamento:** Fiel
+
+**Resposta gerada na execução refeita:** Em junho e dezembro.
+
+**Julgamento da execução refeita:** Fiel
 
 ## P07: Em quantos dias devo devolver o notebook após o desligamento?
 

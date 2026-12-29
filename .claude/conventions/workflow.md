@@ -6,7 +6,7 @@
 - Validação por `assert` (fail-fast), não por exceptions customizadas nem logging (na Lambda, `logging`/CloudWatch é exigido pelo desafio e é a exceção).
 
 ## Decisões do Bootcamp que continuam valendo (ADRs em `docs/bootcamp/GUIA_DECISOES.md`)
-- Fit do TF-IDF usa todos os chunks (vigentes + revogados); o filtro de vigência é aplicado na busca, não no fit (ADR-011).
+- No assistente local, o fit do TF-IDF usa todos os chunks (vigentes + revogados), e o filtro de vigência é aplicado na busca, não no fit (ADR-011). Na Lambda, só os vigentes são lidos e indexados (D7 de `docs/partes/parte-4.md`), e o filtro da busca continua.
 - `buscar(pergunta, k=3, incluir_revogados=False)` não muda nesta fase.
 - `responder()` retorna dict; `formatar_saida(dict)` formata os 5 campos de saída (PERGUNTA, RESPOSTA, FONTE, SCORE, STATUS).
 - Stopwords, texto indexado e `THRESHOLD = 0.33` já foram decididos por experimento no Bootcamp (ADR-008/009/014): não reabrir.

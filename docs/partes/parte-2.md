@@ -133,6 +133,7 @@ Fontes consultadas em 28/12/2026: páginas de preços do Athena e do Glue, docum
 - 28/12/2026, na execução: o login expirou antes da reexecução, e a comparação deu um falso "mesmas chaves" ao comparar duas listas vazias. A saída foi descartada, e o teste foi repetido com conferência do login e da quantidade de objetos.
 - 28/12/2026, na revisão do código: a função passou a recusar `doc_id` ou `arquivo` repetido no CSV, o que poderia deixar uma política revogada também como vigente. Os erros agora informam o documento ou a chave que falhou. Os dados já gravados não tinham repetição.
 - 29/12/2026, na Parte 4: a justificativa da partição dizia que o filtro por `status` aparece em toda consulta de consumo. O assistente ficou diferente: ele lê as duas partições direto do S3, porque o índice da busca usa todos os chunks, e `buscar()` exclui os revogados. A partição continua valendo para as consultas no Athena sobre regras em vigor, como `sql/03_regras_vigentes_trabalho_remoto.sql`.
+- 29/12/2026, na correção da Parte 4: o assistente passou a ler só a partição `vigente`, direto do S3, e a role dele não tem acesso à `revogada` (D7 de `docs/partes/parte-4.md`). Substitui a entrada anterior. A transformação e a tabela `chunks` continuam com as duas partições.
 
 ## Uso de IA
 

@@ -41,7 +41,6 @@ from src.resposta import formatar_saida, responder  # noqa: E402
 
 DOCUMENTOS = "trusted/documentos/documentos.parquet"
 VIGENTES = "trusted/chunks/status=vigente/chunks.parquet"
-REVOGADOS = "trusted/chunks/status=revogada/chunks.parquet"
 DENTISTA = "O plano de saúde cobre dentista?"
 MODELO = "modelo-simulado"
 
@@ -65,24 +64,22 @@ carregamento.METADADOS_CSV = RAIZ / "Insumos/metadados.csv"
 df_docs = carregamento.carregar_documentos()
 df_local = gerar_chunks(df_docs)
 indice_local = construir_indice(df_local)
+df_vigentes = df_local[df_local["status"] == "vigente"].reset_index(drop=True)
+indice_vigentes = construir_indice(df_vigentes)
 gabarito = pd.read_csv(RAIZ / "Insumos/perguntas_gabarito.csv")
 
 documentos = df_docs.drop(columns=["texto", "n_palavras"])
-particoes = {
-    status: df_local.loc[df_local["status"] == status, ["doc_id", "secao", "texto"]]
-    for status in ("vigente", "revogada")
-}
+COLUNAS_CHUNKS = ["doc_id", "secao", "texto"]
+particao_vigente = df_vigentes[COLUNAS_CHUNKS]
 
 
 def montar_objetos(
     docs: pd.DataFrame = documentos,
-    vigentes: pd.DataFrame = particoes["vigente"],
-    revogados: pd.DataFrame = particoes["revogada"],
+    vigentes: pd.DataFrame = particao_vigente,
 ) -> dict[str, bytes]:
     return {
         DOCUMENTOS: para_parquet(docs),
         VIGENTES: para_parquet(vigentes),
-        REVOGADOS: para_parquet(revogados),
     }
 
 
@@ -96,6 +93,7 @@ class S3Falso:
 
     def get_object(self, Bucket: str, Key: str) -> dict[str, Any]:
         self.lidas.append(Key)
+        assert Key in (DOCUMENTOS, VIGENTES), f"leitura fora da política: {Key}"
         return {"Body": io.BytesIO(self.objetos[Key])}
 
 
@@ -121,7 +119,7 @@ class BedrockFalso:
         texto = messages[0]["content"][0]["text"]
         assert texto.startswith("Trecho:\n"), texto
         trecho, pergunta = texto.removeprefix("Trecho:\n").split("\n\nPergunta:\n")
-        assert trecho in set(df_local["texto"]), trecho
+        assert trecho in set(df_vigentes["texto"]), trecho
         self.chamadas.append((pergunta, trecho))
         return {
             "stopReason": self.motivo,
@@ -187,9 +185,12 @@ def verificar_gabarito() -> None:
     ):
         extrativa = invocar(pergunta, "extrativa")["saida"]
         assert "bedrock-runtime" not in criados, pergunta_id
-        assert extrativa == formatar_saida(responder(pergunta, df_local, *indice_local)), pergunta_id
+        esperada = formatar_saida(responder(pergunta, df_vigentes, *indice_vigentes))
+        assert extrativa == esperada, pergunta_id
+        com_revogados = campos(formatar_saida(responder(pergunta, df_local, *indice_local)))
         gerada = invocar(pergunta, "gerada")["saida"]
         a, b = campos(extrativa), campos(gerada)
+        assert (a["fonte"], a["status"]) == (com_revogados["fonte"], com_revogados["status"]), a
         assert a["score"] == b["score"] and a["fonte"] == b["fonte"], (pergunta_id, a, b)
         if esperado == "nao_encontrado":
             assert a["status"] == b["status"] == "nao_encontrado", (pergunta_id, a, b)
@@ -200,6 +201,7 @@ def verificar_gabarito() -> None:
             assert a["fonte"].startswith(f"{esperado} | "), (pergunta_id, a)
             assert "RESPOSTA: Resposta simulada.\n" in gerada, gerada
     print("ok: P01 a P09 -> encontrado, FONTE esperada, FONTE e SCORE iguais nas duas versões")
+    print("ok: FONTE e STATUS iguais aos do índice com revogados; só documentos e vigentes lidos")
     print("ok: P10 -> nao_encontrado nas duas, sem criar o cliente do Bedrock")
 
 
@@ -252,15 +254,17 @@ def verificar_entrada_invalida() -> None:
 
 
 def verificar_tabelas_discordantes() -> None:
-    vigentes = particoes["vigente"]
-    sem_pol_002 = vigentes[vigentes["doc_id"] != "POL-002"]
+    sem_pol_002 = particao_vigente[particao_vigente["doc_id"] != "POL-002"]
+    revogados = df_local.loc[df_local["status"] == "revogada", COLUNAS_CHUNKS]
+    com_revogados = pd.concat([particao_vigente, revogados])
     trocado = documentos.assign(
         status=documentos["status"].where(documentos["doc_id"] != "POL-002", "revogada")
     )
     for nome, objetos in (
         ("documento só em documentos", montar_objetos(vigentes=sem_pol_002)),
         ("documento só em chunks", montar_objetos(docs=documentos[documentos["doc_id"] != "POL-002"])),
-        ("status diferente nas duas", montar_objetos(docs=trocado)),
+        ("revogado em documentos, mas na partição vigente", montar_objetos(docs=trocado)),
+        ("POL-004 na partição vigente", montar_objetos(vigentes=com_revogados)),
         ("doc_id repetido", montar_objetos(docs=pd.concat([documentos, documentos.head(1)]))),
     ):
         s3 = S3Falso(objetos)
@@ -283,7 +287,7 @@ def verificar_medidas_e_log() -> None:
     s3 = S3Falso(OBJETOS)
     primeira = invocar(DENTISTA, "extrativa", s3=s3)["medidas"]
     segunda = invocar(DENTISTA, "gerada")["medidas"]
-    assert sorted(s3.lidas) == sorted([DOCUMENTOS, VIGENTES, REVOGADOS]), s3.lidas
+    assert sorted(s3.lidas) == sorted([DOCUMENTOS, VIGENTES]), s3.lidas
     assert set(primeira) == set(segunda) == chaves, (primeira, segunda)
     assert primeira["primeira_execucao"] is True and segunda["primeira_execucao"] is False
     assert (primeira["tokens_entrada"], primeira["latencia_modelo_ms"]) == (0, None), primeira
