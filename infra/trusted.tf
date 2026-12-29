@@ -1,4 +1,4 @@
-# Zona trusted: transformação para Parquet, catálogo do Glue e consultas no Athena.
+# Zona trusted (transformação para Parquet), catálogo do Glue, inclusive da origem raw, e consultas no Athena.
 
 locals {
   funcao_transformacao   = "horizonte-transformacao"
@@ -159,6 +159,30 @@ resource "aws_glue_catalog_table" "chunks" {
         name = columns.value.nome
         type = columns.value.tipo
       }
+    }
+  }
+}
+
+resource "aws_glue_catalog_table" "raw_linhas" {
+  name          = "raw_linhas"
+  database_name = aws_glue_catalog_database.horizonte.name
+  table_type    = "EXTERNAL_TABLE"
+  parameters    = { EXTERNAL = "TRUE" }
+
+  storage_descriptor {
+    location      = "s3://${aws_s3_bucket.dados.id}/raw/"
+    input_format  = "org.apache.hadoop.mapred.TextInputFormat"
+    output_format = "org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat"
+
+    ser_de_info {
+      serialization_library = "org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe"
+      # \u0001 não aparece nos arquivos, então a linha do CSV chega inteira, com as vírgulas.
+      parameters = { "field.delim" = "\u0001" }
+    }
+
+    columns {
+      name = "linha"
+      type = "string"
     }
   }
 }

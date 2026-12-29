@@ -710,3 +710,525 @@ trusted/documentos/documentos.parquet	5396	"2b9dc4ee2aaf4c8192fa3b7fc9e79bed"	20
 ```
 
 Resultado: as contagens, os tamanhos e os etags são os mesmos de 2.5. A correção não alterou os dados gravados.
+
+## Parte 3: qualidade e reconciliação
+
+Executada em 29/12/2026. As verificações são consultas SQL no Athena, no workgroup `horizonte-tech`. Cada linha do resultado termina em `passou` ou `falhou`.
+
+Os resultados de 3.2 e 3.3 são da execução final, feita depois do tratamento da falha. As consultas também rodaram antes da falha provocada, com as mesmas contagens e todas as linhas com `passou`.
+
+### 3.1 Leitura da origem em SQL
+
+A tabela `raw_linhas` lê cada linha dos arquivos de `raw/` como texto. Assim, a contagem da origem não depende do código que gerou a zona `trusted`. A tabela foi criada com Terraform (`1 added, 0 changed, 0 destroyed`).
+
+Comando: `aws glue get-table --database-name horizonte_tech --name raw_linhas`, com a saída resumida por `--query`:
+
+```text
+{
+    "local": "s3://horizonte-tech-rag-980ebe/raw/",
+    "colunas": [
+        [
+            "linha",
+            "string"
+        ]
+    ],
+    "serde": {
+        "SerializationLibrary": "org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe",
+        "Parameters": {
+            "field.delim": "\u0001"
+        }
+    }
+}
+```
+
+Uma linha do CSV chega inteira, com as vírgulas:
+
+```text
+linha
+POL-006,Política de Reembolso de Despesas,Financeiro,2026-01-01,2.2,vigente,POL-006_reembolso.md
+```
+
+### 3.2 Quatro verificações de qualidade
+
+#### Contagem de registros
+
+O esperado é calculado de `raw/`, para a consulta continuar válida se entrar um documento novo.
+
+Arquivo `sql/07_qualidade_contagem.sql`:
+
+```sql
+-- As tabelas têm a quantidade de registros que a origem em raw indica?
+WITH csv AS (
+    SELECT regexp_extract(linha, ',(vigente|revogada),([^,]+\.md)\s*$', 1) AS status,
+           regexp_extract(linha, ',(vigente|revogada),([^,]+\.md)\s*$', 2) AS arquivo
+    FROM raw_linhas
+    WHERE "$path" LIKE '%/raw/metadados.csv'
+),
+corpus AS (
+    SELECT regexp_extract("$path", '/raw/corpus/(.+\.md)$', 1) AS arquivo,
+           count_if(regexp_like(linha, '^##\s')) AS secoes
+    FROM raw_linhas
+    WHERE "$path" LIKE '%/raw/corpus/%.md'
+    GROUP BY 1
+),
+origem AS (
+    SELECT count(*) AS documentos,
+           sum(corpus.secoes) AS secoes,
+           sum(CASE WHEN csv.status = 'vigente' THEN corpus.secoes ELSE 0 END) AS vigentes,
+           sum(CASE WHEN csv.status = 'revogada' THEN corpus.secoes ELSE 0 END) AS revogadas
+    FROM corpus
+    LEFT JOIN csv ON csv.arquivo = corpus.arquivo
+),
+contagens AS (
+    SELECT 'documentos' AS item,
+           (SELECT documentos FROM origem) AS esperado,
+           (SELECT count(*) FROM documentos) AS obtido
+    UNION ALL
+    SELECT 'chunks', (SELECT secoes FROM origem), (SELECT count(*) FROM chunks)
+    UNION ALL
+    SELECT 'chunks vigentes',
+           (SELECT vigentes FROM origem),
+           (SELECT count(*) FROM chunks WHERE status = 'vigente')
+    UNION ALL
+    SELECT 'chunks revogados',
+           (SELECT revogadas FROM origem),
+           (SELECT count(*) FROM chunks WHERE status = 'revogada')
+)
+SELECT item,
+       esperado,
+       obtido,
+       CASE WHEN obtido = esperado THEN 'passou' ELSE 'falhou' END AS resultado
+FROM contagens
+ORDER BY item
+```
+
+Resultado, com 86.088 bytes lidos:
+
+```text
+item | esperado | obtido | resultado
+chunks | 46 | 46 | passou
+chunks revogados | 3 | 3 | passou
+chunks vigentes | 43 | 43 | passou
+documentos | 12 | 12 | passou
+```
+
+#### Valores nulos
+
+Arquivo `sql/08_qualidade_nulos.sql`:
+
+```sql
+-- Alguma coluna tem valor nulo, vazio ou só com espaços?
+WITH vazios AS (
+    SELECT 'documentos' AS tabela,
+           coluna,
+           count_if(valor IS NULL OR trim(valor) = '') AS quantidade
+    FROM documentos
+    CROSS JOIN UNNEST(
+        ARRAY['doc_id', 'titulo', 'area_responsavel', 'vigencia_inicio', 'versao', 'status', 'arquivo'],
+        ARRAY[doc_id, titulo, area_responsavel, CAST(vigencia_inicio AS varchar), versao, status, arquivo]
+    ) AS campos (coluna, valor)
+    GROUP BY coluna
+    UNION ALL
+    SELECT 'chunks',
+           coluna,
+           count_if(valor IS NULL OR trim(valor) = '')
+    FROM chunks
+    CROSS JOIN UNNEST(
+        ARRAY['doc_id', 'secao', 'texto', 'status'],
+        ARRAY[doc_id, secao, texto, status]
+    ) AS campos (coluna, valor)
+    GROUP BY coluna
+)
+SELECT tabela,
+       coluna,
+       quantidade,
+       CASE WHEN quantidade = 0 THEN 'passou' ELSE 'falhou' END AS resultado
+FROM vazios
+ORDER BY tabela, coluna
+```
+
+Resultado, com 7.327 bytes lidos:
+
+```text
+tabela | coluna | quantidade | resultado
+chunks | doc_id | 0 | passou
+chunks | secao | 0 | passou
+chunks | status | 0 | passou
+chunks | texto | 0 | passou
+documentos | area_responsavel | 0 | passou
+documentos | arquivo | 0 | passou
+documentos | doc_id | 0 | passou
+documentos | status | 0 | passou
+documentos | titulo | 0 | passou
+documentos | versao | 0 | passou
+documentos | vigencia_inicio | 0 | passou
+```
+
+#### Duplicidade
+
+Arquivo `sql/09_qualidade_duplicidade.sql`:
+
+```sql
+-- Algum documento, arquivo ou seção aparece mais de uma vez?
+WITH chaves AS (
+    SELECT 'documentos' AS tabela,
+           'doc_id' AS chave,
+           count(*) AS registros,
+           count(DISTINCT doc_id) AS distintos
+    FROM documentos
+    UNION ALL
+    SELECT 'documentos', 'arquivo', count(*), count(DISTINCT arquivo)
+    FROM documentos
+    UNION ALL
+    SELECT 'chunks', 'doc_id + secao', sum(repeticoes), count(*)
+    FROM (SELECT count(*) AS repeticoes FROM chunks GROUP BY doc_id, secao)
+)
+SELECT tabela,
+       chave,
+       registros,
+       distintos,
+       CASE WHEN registros = distintos THEN 'passou' ELSE 'falhou' END AS resultado
+FROM chaves
+ORDER BY tabela, chave
+```
+
+Resultado, com 1.760 bytes lidos:
+
+```text
+tabela | chave | registros | distintos | resultado
+chunks | doc_id + secao | 46 | 46 | passou
+documentos | arquivo | 12 | 12 | passou
+documentos | doc_id | 12 | 12 | passou
+```
+
+#### Schema
+
+Compara o catálogo com as colunas e os tipos esperados. O tipo `string` do Glue aparece como `varchar` no Athena. A consulta não percebe uma coluna extra que exista só dentro do Parquet.
+
+Arquivo `sql/10_qualidade_schema.sql`:
+
+```sql
+-- As colunas e os tipos do catálogo são os esperados, sem faltar nem sobrar?
+WITH esperado (tabela, coluna, tipo) AS (
+    VALUES
+        ('documentos', 'doc_id', 'varchar'),
+        ('documentos', 'titulo', 'varchar'),
+        ('documentos', 'area_responsavel', 'varchar'),
+        ('documentos', 'vigencia_inicio', 'date'),
+        ('documentos', 'versao', 'varchar'),
+        ('documentos', 'status', 'varchar'),
+        ('documentos', 'arquivo', 'varchar'),
+        ('chunks', 'doc_id', 'varchar'),
+        ('chunks', 'secao', 'varchar'),
+        ('chunks', 'texto', 'varchar'),
+        ('chunks', 'status', 'varchar')
+),
+obtido AS (
+    SELECT table_name AS tabela, column_name AS coluna, data_type AS tipo
+    FROM information_schema.columns
+    WHERE table_schema = 'horizonte_tech'
+      AND table_name IN ('documentos', 'chunks')
+)
+SELECT coalesce(e.tabela, o.tabela) AS tabela,
+       coalesce(e.coluna, o.coluna) AS coluna,
+       coalesce(e.tipo, 'ausente') AS tipo_esperado,
+       coalesce(o.tipo, 'ausente') AS tipo_obtido,
+       CASE WHEN e.tipo = o.tipo THEN 'passou' ELSE 'falhou' END AS resultado
+FROM esperado e
+FULL OUTER JOIN obtido o ON o.tabela = e.tabela AND o.coluna = e.coluna
+ORDER BY 1, 2
+```
+
+Resultado, com 626 bytes lidos:
+
+```text
+tabela | coluna | tipo_esperado | tipo_obtido | resultado
+chunks | doc_id | varchar | varchar | passou
+chunks | secao | varchar | varchar | passou
+chunks | status | varchar | varchar | passou
+chunks | texto | varchar | varchar | passou
+documentos | area_responsavel | varchar | varchar | passou
+documentos | arquivo | varchar | varchar | passou
+documentos | doc_id | varchar | varchar | passou
+documentos | status | varchar | varchar | passou
+documentos | titulo | varchar | varchar | passou
+documentos | versao | varchar | varchar | passou
+documentos | vigencia_inicio | date | date | passou
+```
+
+### 3.3 Reconciliação raw x trusted
+
+| Conferência | `raw` | `trusted` | Diferença | Explicação |
+|---|---|---|---|---|
+| Arquivos x documentos | 13 | 12 | 1 | `metadados.csv` descreve os documentos e não é um deles |
+| Linhas do CSV x documentos | 13 | 12 | 1 | A primeira linha do CSV é o cabeçalho |
+| Documentos `.md` x documentos | 12 | 12 | 0 | Sem diferença |
+| Preâmbulos e seções x chunks | 58 | 46 | 12 | O preâmbulo de cada um dos 12 documentos é descartado e não vira chunk |
+| Seções x chunks | 46 | 46 | 0 | Sem diferença: 43 vigentes e 3 revogados |
+| Seções x chunks vigentes | 46 | 43 | 3 | As 3 seções da POL-004, revogada, ficam na outra partição |
+
+Os totais da origem são os do enunciado: 12 documentos e 46 seções.
+
+#### Totais
+
+Arquivo `sql/12_reconciliacao_totais.sql`:
+
+```sql
+-- As diferenças de contagem entre raw e trusted são só as esperadas?
+WITH linhas AS (
+    SELECT "$path" AS caminho,
+           "$path" LIKE '%/raw/corpus/%.md' AS de_documento,
+           linha
+    FROM raw_linhas
+),
+origem AS (
+    SELECT count(DISTINCT caminho) AS arquivos,
+           count(DISTINCT CASE WHEN de_documento THEN caminho END) AS documentos,
+           count_if(caminho LIKE '%/raw/metadados.csv') AS linhas_csv,
+           count_if(de_documento AND regexp_like(linha, '^#\s')) AS preambulos,
+           count_if(de_documento AND regexp_like(linha, '^##\s')) AS secoes
+    FROM linhas
+),
+destino AS (
+    SELECT registros, vigentes, revogados
+    FROM (SELECT count(*) AS registros FROM documentos)
+    CROSS JOIN (
+        SELECT count_if(status = 'vigente') AS vigentes,
+               count_if(status = 'revogada') AS revogados
+        FROM chunks
+    )
+),
+conferencias AS (
+    SELECT 1 AS ordem, 'arquivos x documentos' AS conferencia, arquivos AS em_raw,
+           registros AS em_trusted, 1 AS diferenca_esperada,
+           'metadados.csv descreve os documentos e não é um deles' AS explicacao
+    FROM origem CROSS JOIN destino
+    UNION ALL
+    SELECT 2, 'linhas do CSV x documentos', linhas_csv, registros, 1,
+           'a primeira linha do CSV é o cabeçalho'
+    FROM origem CROSS JOIN destino
+    UNION ALL
+    SELECT 3, 'documentos .md x documentos', documentos, registros, 0,
+           'sem diferença'
+    FROM origem CROSS JOIN destino
+    UNION ALL
+    SELECT 4, 'preâmbulos + seções x chunks', preambulos + secoes, vigentes + revogados, documentos,
+           'o preâmbulo de cada documento é descartado'
+    FROM origem CROSS JOIN destino
+    UNION ALL
+    SELECT 5, 'seções x chunks vigentes + revogados', secoes, vigentes + revogados, 0,
+           'sem diferença'
+    FROM origem CROSS JOIN destino
+    UNION ALL
+    SELECT 6, 'seções x chunks vigentes', secoes, vigentes, revogados,
+           'as seções de documentos revogados ficam na partição revogada'
+    FROM origem CROSS JOIN destino
+)
+SELECT ordem,
+       conferencia,
+       em_raw,
+       em_trusted,
+       em_raw - em_trusted AS diferenca,
+       diferenca_esperada,
+       explicacao,
+       CASE WHEN em_raw - em_trusted = diferenca_esperada THEN 'passou' ELSE 'falhou' END AS resultado
+FROM conferencias
+ORDER BY ordem
+```
+
+Resultado, com 64.566 bytes lidos:
+
+```text
+ordem | conferencia | em_raw | em_trusted | diferenca | diferenca_esperada | explicacao | resultado
+1 | arquivos x documentos | 13 | 12 | 1 | 1 | metadados.csv descreve os documentos e não é um deles | passou
+2 | linhas do CSV x documentos | 13 | 12 | 1 | 1 | a primeira linha do CSV é o cabeçalho | passou
+3 | documentos .md x documentos | 12 | 12 | 0 | 0 | sem diferença | passou
+4 | preâmbulos + seções x chunks | 58 | 46 | 12 | 12 | o preâmbulo de cada documento é descartado | passou
+5 | seções x chunks vigentes + revogados | 46 | 46 | 0 | 0 | sem diferença | passou
+6 | seções x chunks vigentes | 46 | 43 | 3 | 3 | as seções de documentos revogados ficam na partição revogada | passou
+```
+
+#### Por documento
+
+A igualdade dos totais poderia esconder uma seção a mais em um documento e uma a menos em outro. Esta consulta compara cada documento.
+
+Arquivo `sql/11_reconciliacao_por_documento.sql`:
+
+```sql
+-- Cada documento de raw chegou a trusted com o mesmo número de seções?
+WITH origem AS (
+    SELECT regexp_extract("$path", '/raw/corpus/(.+\.md)$', 1) AS arquivo,
+           count_if(regexp_like(linha, '^##\s')) AS secoes
+    FROM raw_linhas
+    WHERE "$path" LIKE '%/raw/corpus/%.md'
+    GROUP BY 1
+),
+destino AS (
+    SELECT d.doc_id, d.arquivo, count(c.secao) AS secoes
+    FROM documentos d
+    LEFT JOIN chunks c ON c.doc_id = d.doc_id
+    GROUP BY d.doc_id, d.arquivo
+)
+SELECT coalesce(d.doc_id, 'ausente') AS doc_id,
+       coalesce(o.arquivo, d.arquivo) AS arquivo,
+       coalesce(CAST(o.secoes AS varchar), 'ausente') AS secoes_raw,
+       coalesce(CAST(d.secoes AS varchar), 'ausente') AS secoes_trusted,
+       CASE WHEN o.secoes = d.secoes THEN 'passou' ELSE 'falhou' END AS resultado
+FROM origem o
+FULL OUTER JOIN destino d ON d.arquivo = o.arquivo
+ORDER BY 2
+```
+
+Resultado, com 12.521 bytes lidos:
+
+```text
+doc_id | arquivo | secoes_raw | secoes_trusted | resultado
+FAQ-001 | FAQ-001_perguntas_frequentes.md | 6 | 6 | passou
+POL-001 | POL-001_onboarding.md | 3 | 3 | passou
+POL-002 | POL-002_ferias.md | 4 | 4 | passou
+POL-003 | POL-003_beneficios.md | 4 | 4 | passou
+POL-004 | POL-004_home_office_v1_REVOGADA.md | 3 | 3 | passou
+POL-005 | POL-005_trabalho_hibrido_v2.md | 3 | 3 | passou
+POL-006 | POL-006_reembolso.md | 4 | 4 | passou
+POL-007 | POL-007_avaliacao_desempenho.md | 4 | 4 | passou
+POL-008 | POL-008_desligamento.md | 4 | 4 | passou
+POL-009 | POL-009_seguranca_informacao.md | 4 | 4 | passou
+POL-010 | POL-010_treinamento.md | 3 | 3 | passou
+POL-011 | POL-011_codigo_conduta.md | 4 | 4 | passou
+```
+
+### 3.4 Falha de qualidade detectada
+
+A falha foi provocada: uma cópia de `metadados.csv`, com a `area_responsavel` da POL-006 vazia, foi enviada para `raw/`. A única linha alterada:
+
+```text
+POL-006,Política de Reembolso de Despesas,,2026-01-01,2.2,vigente,POL-006_reembolso.md
+```
+
+Conferência do envio e registro da ingestão no CloudWatch:
+
+```text
+md5 local=e1b54028cbf1c2f2b01d75cd289a3967 etag em raw=e1b54028cbf1c2f2b01d75cd289a3967
+raw igual ao arquivo local
+2026-12-29T12:59:47 [INFO]	2026-12-29T12:59:47.872Z	a728e148-6a2d-41ec-920c-2eeb63eb2b53	{"chave": "raw/metadados.csv", "tamanho_bytes": 1392, "data_hora_evento": "2026-12-29T12:59:43.463Z", "etag": "e1b54028cbf1c2f2b01d75cd289a3967", "chave_registro": "controle/ingestao/metadados.csv/e1b54028cbf1c2f2b01d75cd289a3967.json", "situacao": "registrado"}
+```
+
+A transformação da época aceitou o arquivo e regravou as tabelas:
+
+```text
+200	None
+{"trusted/documentos/documentos.parquet": 12, "trusted/chunks/status=vigente/chunks.parquet": 43, "trusted/chunks/status=revogada/chunks.parquet": 3}
+```
+
+As verificações rodaram em seguida, e a de valores nulos (`sql/08_qualidade_nulos.sql`) detectou a falha:
+
+```text
+tabela | coluna | quantidade | resultado
+chunks | doc_id | 0 | passou
+chunks | secao | 0 | passou
+chunks | status | 0 | passou
+chunks | texto | 0 | passou
+documentos | area_responsavel | 1 | falhou
+documentos | arquivo | 0 | passou
+documentos | doc_id | 0 | passou
+documentos | status | 0 | passou
+documentos | titulo | 0 | passou
+documentos | versao | 0 | passou
+documentos | vigencia_inicio | 0 | passou
+```
+
+Resumo das seis consultas:
+
+```text
+07_qualidade_contagem SUCCEEDED passou=4 falhou=0
+08_qualidade_nulos SUCCEEDED passou=10 falhou=1
+09_qualidade_duplicidade SUCCEEDED passou=3 falhou=0
+10_qualidade_schema SUCCEEDED passou=11 falhou=0
+11_reconciliacao_por_documento SUCCEEDED passou=12 falhou=0
+12_reconciliacao_totais SUCCEEDED passou=6 falhou=0
+```
+
+A tabela `documentos` ficou com esse campo vazio até a restauração mostrada em 3.6, cerca de 6 minutos depois. Nenhum componente consome a zona `trusted` nesta fase.
+
+As demais verificações não foram testadas com um defeito próprio.
+
+### 3.5 Tratamento aplicado
+
+A função `horizonte-transformacao` passou a recusar, antes da primeira gravação, campo vazio em qualquer coluna do CSV e seção repetida no mesmo documento. Trecho de `src/lambda_transformacao/tabelas.py`:
+
+```python
+for coluna in colunas:
+    vazios = df_docs[coluna].fillna("").str.strip() == ""
+    identificador = "doc_id" if coluna == "arquivo" else "arquivo"
+    assert not vazios.any(), f"{coluna} vazio: {df_docs.loc[vazios, identificador].tolist()}"
+```
+
+A verificação local `src/lambda_transformacao/verificar_transformacao.py` passou nos 21 cenários. A correção foi publicada com Terraform (`0 added, 1 changed, 0 destroyed`), e o hash da função é igual ao do pacote local:
+
+```text
+Active	Successful	eoYGu89iy0sSh7ovewDi5GhAQQYd9klN8oIVCh/0VnY=
+eoYGu89iy0sSh7ovewDi5GhAQQYd9klN8oIVCh/0VnY=
+```
+
+A função corrigida foi invocada com o CSV defeituoso ainda em `raw/` e recusou o arquivo:
+
+```text
+200	Unhandled
+{"errorMessage": "area_responsavel vazio: ['POL-006_reembolso.md']", "errorType": "AssertionError", "requestId": "c113a64c-1abd-4bdd-ae00-327f510e582d", "stackTrace": ["  File \"/var/task/handler.py\", line 46, in handler\n    objetos = gerar_objetos(csv_metadados, ler_documentos(cliente_s3, bucket))\n", "  File \"/var/task/tabelas.py\", line 53, in gerar_objetos\n    assert not vazios.any(), f\"{coluna} vazio: {df_docs.loc[vazios, identificador].tolist()}\"\n"]}
+```
+
+Registro da falha no CloudWatch, no grupo `/aws/lambda/horizonte-transformacao`, sem as linhas de início:
+
+```text
+2026-12-29T13:05:55 [ERROR] AssertionError: area_responsavel vazio: ['POL-006_reembolso.md']
+Traceback (most recent call last):
+  File "/var/task/handler.py", line 46, in handler
+    objetos = gerar_objetos(csv_metadados, ler_documentos(cliente_s3, bucket))
+  File "/var/task/tabelas.py", line 53, in gerar_objetos
+    assert not vazios.any(), f"{coluna} vazio: {df_docs.loc[vazios, identificador].tolist()}"
+2026-12-29T13:05:55 END RequestId: c113a64c-1abd-4bdd-ae00-327f510e582d
+2026-12-29T13:05:55 REPORT RequestId: c113a64c-1abd-4bdd-ae00-327f510e582d	Duration: 1302.67 ms	Billed Duration: 4166 ms	Memory Size: 512 MB	Max Memory Used: 209 MB	Init Duration: 2862.83 ms
+```
+
+Objetos em `trusted/` depois da invocação, iguais aos de antes, inclusive na data de gravação:
+
+```text
+trusted/chunks/status=revogada/chunks.parquet	2963	"2c543c63c27f312795746e433a29ca66"	2026-12-29T13:00:09+00:00
+trusted/chunks/status=vigente/chunks.parquet	7334	"a928ff88adaf261574e96ceb106d3081"	2026-12-29T13:00:09+00:00
+trusted/documentos/documentos.parquet	5383	"380c56994da670daed354e30c4ff36af"	2026-12-29T13:00:09+00:00
+```
+
+Resultado: a execução parou sem gravar. O dado defeituoso gravado em 3.4 ainda estava em `trusted/` neste momento.
+
+### 3.6 Restauração e nova verificação
+
+O CSV original foi reenviado. O etag em `raw/` é igual ao MD5 do arquivo local, e a ingestão reconheceu o conteúdo da Parte 1 com a situação `ja_processado`:
+
+```text
+md5 local=781eb59c9ab2d8d974ed6f71365f1b84 etag em raw=781eb59c9ab2d8d974ed6f71365f1b84
+raw igual ao arquivo local
+2026-12-29T13:06:14 [INFO]	2026-12-29T13:06:14.247Z	1c1a6839-a01a-448b-81f3-0e3b5ee48255	{"chave": "raw/metadados.csv", "tamanho_bytes": 1402, "data_hora_evento": "2026-12-29T13:06:09.907Z", "etag": "781eb59c9ab2d8d974ed6f71365f1b84", "chave_registro": "controle/ingestao/metadados.csv/781eb59c9ab2d8d974ed6f71365f1b84.json", "situacao": "ja_processado"}
+```
+
+A transformação rodou, e os três objetos voltaram aos tamanhos e etags da Parte 2 (seção 2.7):
+
+```text
+200	None
+{"trusted/documentos/documentos.parquet": 12, "trusted/chunks/status=vigente/chunks.parquet": 43, "trusted/chunks/status=revogada/chunks.parquet": 3}
+trusted/chunks/status=revogada/chunks.parquet 2963 2c543c63c27f312795746e433a29ca66
+trusted/chunks/status=vigente/chunks.parquet 7334 a928ff88adaf261574e96ceb106d3081
+trusted/documentos/documentos.parquet 5396 2b9dc4ee2aaf4c8192fa3b7fc9e79bed
+```
+
+Resumo das seis consultas depois da restauração:
+
+```text
+07_qualidade_contagem SUCCEEDED passou=4 falhou=0
+08_qualidade_nulos SUCCEEDED passou=11 falhou=0
+09_qualidade_duplicidade SUCCEEDED passou=3 falhou=0
+10_qualidade_schema SUCCEEDED passou=11 falhou=0
+11_reconciliacao_por_documento SUCCEEDED passou=12 falhou=0
+12_reconciliacao_totais SUCCEEDED passou=6 falhou=0
+```
+
+Resultado: as 47 linhas de verificação deram `passou`.

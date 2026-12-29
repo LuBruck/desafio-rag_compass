@@ -205,6 +205,9 @@ def verificar_falhas() -> None:
         linha = b",".join([doc_id, b"Titulo,Area,2026-01-01,1.0,vigente", arquivo])
         return lambda origem: origem.update({"raw/metadados.csv": csv.rstrip() + b"\r\n" + linha})
 
+    def secao_repetida(origem: dict[str, bytes]) -> None:
+        origem["raw/corpus/POL-006_reembolso.md"] = b"## Pagamento\nUm\n## Pagamento\nDois"
+
     def trocar_csv(antes: bytes, depois: bytes) -> Any:
         assert antes in csv, antes
         return lambda origem: origem.update({"raw/metadados.csv": csv.replace(antes, depois, 1)})
@@ -213,12 +216,32 @@ def verificar_falhas() -> None:
         ("status desconhecido", trocar_csv(b"revogada", b"revogado"), AssertionError, "revogado"),
         ("coluna faltante", trocar_csv(b"area_responsavel", b"area"), AssertionError, "colunas"),
         ("data inválida", trocar_csv(b"2026-01-01", b"2026-13-01"), ValueError, ".md: month"),
-        ("data vazia", trocar_csv(b"2026-01-01", b""), ValueError, ".md: "),
+        ("data vazia", trocar_csv(b"2026-01-01", b""), AssertionError, "vigencia_inicio vazio"),
         ("documento fora de UTF-8", corromper_documento, ValueError, Path(primeiro_md).name),
         ("arquivo ausente na pasta", sem_documento, AssertionError, "so no CSV"),
         ("arquivo ausente no CSV", documento_a_mais, AssertionError, "sem_metadados.md"),
         ("doc_id repetido", repetir_revogada(revogada[0], b"outro.md"), AssertionError, "doc_id repetido"),
         ("arquivo repetido", repetir_revogada(b"POL-999", revogada[-1]), AssertionError, "arquivo repetido"),
+        (
+            "area_responsavel vazia",
+            trocar_csv(b"Financeiro", b""),
+            AssertionError,
+            "area_responsavel vazio: ['POL-006_reembolso.md']",
+        ),
+        (
+            "titulo vazio",
+            trocar_csv("Política de Férias".encode(), b""),
+            AssertionError,
+            "titulo vazio: ['POL-002_ferias.md']",
+        ),
+        (
+            "titulo só com espaços",
+            trocar_csv("Política de Férias".encode(), b"   "),
+            AssertionError,
+            "titulo vazio: ['POL-002_ferias.md']",
+        ),
+        ("arquivo vazio", trocar_csv(b"POL-006_reembolso.md", b""), AssertionError, "arquivo vazio: ['POL-006']"),
+        ("seção repetida", secao_repetida, AssertionError, "POL-006: Pagamento"),
     ]
     for nome, estragar, excecao, trecho in cenarios:
         s3 = S3Falso(montar_origem())

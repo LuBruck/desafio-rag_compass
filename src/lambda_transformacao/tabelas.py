@@ -47,6 +47,10 @@ def gerar_objetos(csv_metadados: bytes, documentos: dict[str, bytes]) -> dict[st
 
     colunas = list(df_docs.columns)
     assert colunas == SCHEMA_DOCUMENTOS.names, f"colunas inesperadas: {colunas}"
+    for coluna in colunas:
+        vazios = df_docs[coluna].fillna("").str.strip() == ""
+        identificador = "doc_id" if coluna == "arquivo" else "arquivo"
+        assert not vazios.any(), f"{coluna} vazio: {df_docs.loc[vazios, identificador].tolist()}"
     inesperados = set(df_docs["status"]) - set(STATUS_CONHECIDOS)
     assert not inesperados, f"status inesperado: {inesperados}"
     for coluna in ("doc_id", "arquivo"):
@@ -58,14 +62,16 @@ def gerar_objetos(csv_metadados: bytes, documentos: dict[str, bytes]) -> dict[st
     vigencias, textos = [], []
     for arquivo, vigencia in zip(df_docs["arquivo"], df_docs["vigencia_inicio"]):
         try:
-            # fromisoformat também falha com data vazia, que pd.to_datetime deixaria passar.
             vigencias.append(date.fromisoformat(vigencia))
             # Mesmo texto do assistente local, que converte o fim de linha ao ler do disco.
             textos.append(documentos[arquivo].decode("utf-8").replace("\r\n", "\n"))
-        except (TypeError, ValueError) as erro:
+        except ValueError as erro:
             raise ValueError(f"{arquivo}: {erro}") from erro
     df_docs["vigencia_inicio"] = vigencias
     df_chunks = gerar_chunks(df_docs.assign(texto=textos))
+    repetidas = df_chunks[df_chunks.duplicated(["doc_id", "secao"])]
+    nomes = [f"{doc_id}: {secao}" for doc_id, secao in zip(repetidas["doc_id"], repetidas["secao"])]
+    assert not nomes, f"seção repetida: {nomes}"
 
     objetos = {"trusted/documentos/documentos.parquet": _serializar(df_docs, SCHEMA_DOCUMENTOS)}
     for status in STATUS_CONHECIDOS:
