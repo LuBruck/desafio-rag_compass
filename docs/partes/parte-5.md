@@ -45,7 +45,7 @@ Nenhum recurso foi criado. O que foi removido e o que continua ativo está em `s
 - 30/12/2026: a primeira estimativa, de US$ 0,09, não incluía o guardrail. Com ele e com a duração maior da Lambda, foi para US$ 0,71.
 - 30/12/2026: na conferência do CSV, a entrada do Nova Lite estava com 2 mil tokens, em vez de 200 mil. O usuário corrigiu na calculadora, e o total passou de US$ 0,697 para US$ 0,709.
 - 30/12/2026: a exclusão foi rodada pela IA, com autorização do usuário. A regra do projeto é o usuário rodar.
-- 30/12/2026: o teste do fluxo completo (`docs/melhorias-futuras.md`) era obrigatório antes da remoção dos recursos. O usuário informou que o teste foi feito. A saída dele não foi registrada em `saidas.md`.
+- 30/12/2026: `docs/melhorias-futuras.md` tratava o teste ampliado do fluxo completo como obrigatório antes da remoção dos recursos. O usuário esclareceu que o teste a que se referia era o da Parte 3: o CSV com a `area_responsavel` da POL-006 vazia (`saidas.md`, seções 3.4 a 3.6). O teste ampliado não foi feito e não é obrigatório.
 
 ## Uso de IA
 

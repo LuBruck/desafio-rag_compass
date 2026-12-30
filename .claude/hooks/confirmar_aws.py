@@ -14,7 +14,10 @@ PREFIXOS = re.compile(
     r"|timeout\s+\S+|xargs(?:\s+(?:-\S+|\{\}))*)\s+)*"
 )
 CHAMADA_AWS = re.compile(r"(?:\S*/)?aws(?:\s+(.*))?$")
-DEPLOY_IAC = re.compile(r"\b(?:cdk|sam|terraform)\s+(?:deploy|destroy|apply|bootstrap|sync)\b")
+DEPLOY_IAC = re.compile(
+    r"\b(?:cdk|sam|terraform)\s+(?:-[^\s=;&|]+(?:=\S+|\s+[^-\s;&|]\S*)?\s+)*"
+    r"(?:deploy|destroy|apply|bootstrap|sync)\b"
+)
 OPCOES_COM_VALOR = {"--region", "--profile", "--output", "--query", "--endpoint-url", "--color"}
 OPERACAO_LEITURA = re.compile(
     r"(?:describe|get|list|head|filter|simulate|validate|lookup)-|(?:ls|tail|wait|help|list)$"

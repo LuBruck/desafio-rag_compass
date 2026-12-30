@@ -42,7 +42,7 @@ Configurar um guardrail no Amazon Bedrock, testar com 3 perguntas fora do escopo
 ## Regras desta Parte
 - `src/busca.py` e `THRESHOLD` não mudam, e a saída continua com cinco campos.
 - As perguntas de teste e as variações não entram nos exemplos dos temas.
-- A Parte 5, quando for escrita em `saidas.md`, entra antes da seção `## Stretch: guardrail`.
+- A Parte 5 fica em `saidas.md` antes da seção `## Stretch: guardrail`.
 
 ## Recursos, permissões e custo
 

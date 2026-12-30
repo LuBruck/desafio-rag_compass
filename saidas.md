@@ -2,6 +2,57 @@
 
 O ID da conta e o e-mail foram trocados por `<ID_DA_CONTA>` e `<EMAIL>`. As decisões de cada Parte estão em `docs/partes/`.
 
+## Índice
+
+- [Parte 0: setup](#parte-0-setup)
+  - [0.1 Acesso à conta](#01-acesso-à-conta)
+  - [0.2 Bucket e prefixos](#02-bucket-e-prefixos)
+  - [0.3 Política IAM da função Lambda](#03-política-iam-da-função-lambda)
+  - [0.4 Justificativa de cada permissão](#04-justificativa-de-cada-permissão)
+  - [0.5 Teste de acesso negado](#05-teste-de-acesso-negado)
+  - [0.6 Registro no CloudWatch](#06-registro-no-cloudwatch)
+  - [0.7 Limpeza dos objetos de teste](#07-limpeza-dos-objetos-de-teste)
+- [Parte 1: ingestão por evento](#parte-1-ingestão-por-evento)
+  - [1.1 Configuração do evento](#11-configuração-do-evento)
+  - [1.2 Arquivos enviados e registro de cada um](#12-arquivos-enviados-e-registro-de-cada-um)
+  - [1.3 Trecho do log no CloudWatch](#13-trecho-do-log-no-cloudwatch)
+  - [1.4 Reprocessamento sem duplicação](#14-reprocessamento-sem-duplicação)
+- [Parte 2: catálogo e consultas](#parte-2-catálogo-e-consultas)
+  - [2.1 Tabelas, esquema e partições](#21-tabelas-esquema-e-partições)
+  - [2.2 Geração das tabelas](#22-geração-das-tabelas)
+  - [2.3 As três consultas](#23-as-três-consultas)
+  - [2.4 Efeito do filtro de partição](#24-efeito-do-filtro-de-partição)
+  - [2.5 Reexecução sem duplicação](#25-reexecução-sem-duplicação)
+  - [2.6 Permissões simuladas da função](#26-permissões-simuladas-da-função)
+  - [2.7 Republicação depois da revisão do código](#27-republicação-depois-da-revisão-do-código)
+- [Parte 3: qualidade e reconciliação](#parte-3-qualidade-e-reconciliação)
+  - [3.1 Leitura da origem em SQL](#31-leitura-da-origem-em-sql)
+  - [3.2 Quatro verificações de qualidade](#32-quatro-verificações-de-qualidade)
+  - [3.3 Reconciliação raw x trusted](#33-reconciliação-raw-x-trusted)
+  - [3.4 Falha de qualidade detectada](#34-falha-de-qualidade-detectada)
+  - [3.5 Tratamento aplicado](#35-tratamento-aplicado)
+  - [3.6 Restauração e nova verificação](#36-restauração-e-nova-verificação)
+- [Parte 4: assistente no Bedrock](#parte-4-assistente-no-bedrock)
+  - [4.1 Função e permissões](#41-função-e-permissões)
+  - [4.2 Teste de acesso negado](#42-teste-de-acesso-negado)
+  - [4.3 Primeira execução](#43-primeira-execução)
+  - [4.4 Saídas das 10 perguntas nas duas versões](#44-saídas-das-10-perguntas-nas-duas-versões)
+  - [4.5 Tabela comparativa](#45-tabela-comparativa)
+  - [4.6 Perguntas sem resposta](#46-perguntas-sem-resposta)
+- [Parte 5: custo e operação](#parte-5-custo-e-operação)
+  - [5.1 Estimativa de custo mensal](#51-estimativa-de-custo-mensal)
+  - [5.2 Onde ficam os logs](#52-onde-ficam-os-logs)
+  - [5.3 Recursos removidos](#53-recursos-removidos)
+  - [5.4 Recursos mantidos](#54-recursos-mantidos)
+- [Stretch: guardrail](#stretch-guardrail)
+  - [S.1 Configuração](#s1-configuração)
+  - [S.2 Antes do guardrail](#s2-antes-do-guardrail)
+  - [S.3 Rodadas e ajuste](#s3-rodadas-e-ajuste)
+  - [S.4 As 3 perguntas na Lambda](#s4-as-3-perguntas-na-lambda)
+  - [S.5 Perguntas válidas, latência e limites](#s5-perguntas-válidas-latência-e-limites)
+  - [S.6 Permissão simulada](#s6-permissão-simulada)
+  - [S.7 Modelo só com o guardrail](#s7-modelo-só-com-o-guardrail)
+
 ## Parte 0: setup
 
 Executada em 24/12/2026, na região `us-east-1`. A infraestrutura foi criada com Terraform (`infra/`).
@@ -674,6 +725,65 @@ Simulação da política real da role, com `aws iam simulate-principal-policy`. 
 | `s3:DeleteObject` | `trusted/documentos/documentos.parquet` | implicitDeny |
 | `s3:ListBucket` | bucket, prefixo `trusted/` | implicitDeny |
 
+Texto de `infra/politica-transformacao.json`:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "LerOrigem",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": [
+        "arn:aws:s3:::${BUCKET}/raw/metadados.csv",
+        "arn:aws:s3:::${BUCKET}/raw/corpus/*"
+      ]
+    },
+    {
+      "Sid": "ListarCorpus",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::${BUCKET}",
+      "Condition": {
+        "StringEquals": {
+          "s3:prefix": "raw/corpus/"
+        }
+      }
+    },
+    {
+      "Sid": "GravarTabelas",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": [
+        "arn:aws:s3:::${BUCKET}/trusted/documentos/*",
+        "arn:aws:s3:::${BUCKET}/trusted/chunks/*"
+      ]
+    },
+    {
+      "Sid": "EscreverLogsDaFuncao",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:${REGIAO}:${ID_CONTA}:log-group:/aws/lambda/${FUNCAO}:*"
+    }
+  ]
+}
+```
+
+| Ação | Recurso | Por que é necessária |
+|---|---|---|
+| `s3:GetObject` | `raw/metadados.csv` e `raw/corpus/*` | Ler a origem |
+| `s3:ListBucket` | O bucket, somente com o prefixo `raw/corpus/` | Conferir se os arquivos da pasta são os mesmos do CSV |
+| `s3:PutObject` | `trusted/documentos/*` e `trusted/chunks/*` | Gravar as tabelas |
+| `logs:CreateLogStream` e `logs:PutLogEvents` | Log group da função | Gravar os logs |
+
+O curinga de `s3:PutObject` cobre só as pastas das duas tabelas. A função grava 3 chaves fixas, então listar as 3 seria ainda mais restrito.
+
+Ficaram de fora `s3:DeleteObject`, porque as chaves são fixas, e as ações do Glue e do Athena, porque o catálogo é criado pelo Terraform e as consultas são feitas pelo usuário.
+
 ### 2.7 Republicação depois da revisão do código
 
 A função foi publicada de novo com Terraform em 28/12/2026. A nova versão recusa `doc_id` ou `arquivo` repetido no CSV e informa nos erros o documento ou a chave que falhou.
@@ -903,7 +1013,7 @@ documentos | doc_id | 12 | 12 | passou
 
 #### Schema
 
-Compara o catálogo com as colunas e os tipos esperados. O tipo `string` do Glue aparece como `varchar` no Athena. A consulta não percebe uma coluna extra que exista só dentro do Parquet.
+Compara o catálogo com as colunas e os tipos esperados. O tipo `string` do Glue aparece como `varchar` no Athena. A consulta compara o catálogo com uma lista fixa e não lê o Parquet. Por isso, não percebe uma coluna extra que exista só dentro do arquivo. O schema do arquivo é imposto na gravação, em `src/lambda_transformacao/tabelas.py`.
 
 Arquivo `sql/10_qualidade_schema.sql`:
 
@@ -1237,6 +1347,8 @@ Resultado: as 47 linhas de verificação deram `passou`.
 
 Executada em 29/12/2026. A função `horizonte-assistente` lê `documentos` e a partição vigente de `chunks`, em `trusted/`, busca o trecho com `buscar()`, sem alteração, e escreve a resposta com o Amazon Nova Lite. A versão extrativa devolve o próprio trecho.
 
+Os dados de `trusted/` vêm do corpus e do `metadados.csv` do mesmo bucket, já validados e separados entre vigentes e revogados.
+
 As evidências desta Parte foram refeitas no mesmo dia, depois que a função deixou de ler os documentos revogados (decisão D7 de `docs/partes/parte-4.md`). As da versão anterior estão no commit `3c4cf02`. A exceção é o erro real da seção 4.2, mantido da primeira publicação.
 
 ### 4.1 Função e permissões
@@ -1290,7 +1402,8 @@ Texto de `infra/politica-assistente.json` nesta Parte. Depois, a política ganho
 | Ação | Recurso | Por que é necessária |
 |---|---|---|
 | `s3:GetObject` | `documentos` e a partição vigente de `chunks`, em `trusted/` | Ler os dados da resposta. Os revogados nunca entram nela, então a função não tem acesso a eles. As chaves são fixas, então a função não precisa listar o bucket |
-| `bedrock:InvokeModel` | Somente o Nova Lite | Escrever a resposta |
+| `bedrock:InvokeModel` | Somente o Nova Lite. Na política final, só com o guardrail na versão em uso (seção S.7) | Escrever a resposta |
+| `bedrock:ApplyGuardrail` | O guardrail e o perfil dele em três regiões. Acrescentada no stretch (seção S.1) | Avaliar a pergunta e a resposta |
 | `logs:CreateLogStream` e `logs:PutLogEvents` | Log group da função | Registrar as medidas de cada chamada |
 
 ### 4.2 Teste de acesso negado
@@ -1496,7 +1609,7 @@ A coluna Fidelidade foi preenchida pelo autor, comparando cada resposta gerada c
 
 | Pergunta | Status (extrativa / gerada) | Resposta gerada | Gabarito | Tokens (entrada / saída) | Custo do modelo (US$) | Latência do modelo (ms) | Latência total (ms, extrativa / gerada) | Fidelidade |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| P01: Com quantos dias de antecedência devo solicitar minhas férias? | encontrado / encontrado | Com antecedência mínima de 30 dias. | 30 dias | 179 / 12 | 0.000014 | 299 | 91 / 440 | Parcial: poderia ter dito que o gestor aprova ou recusa em até 5 dias úteis |
+| P01: Com quantos dias de antecedência devo solicitar minhas férias? | encontrado / encontrado | Com antecedência mínima de 30 dias. | 30 dias | 179 / 12 | 0.000014 | 299 | 91 / 440 | Fiel |
 | P02: Quantos dias por semana posso trabalhar de forma remota? | encontrado / encontrado | Você pode trabalhar de forma remota em até 3 dias por semana. | até 3 dias por semana (a POL-004 está revogada e não deve ser usada) | 161 / 15 | 0.000013 | 337 | 89 / 472 | Parcial: dá a entender que o colaborador escolhe os dias, mas não pode |
 | P03: Qual é o valor do vale-refeição por dia? | encontrado / encontrado | O valor do vale-refeição é de 40 reais por dia útil trabalhado. | 40 reais por dia útil | 162 / 20 | 0.000015 | 267 | 92 / 407 | Fiel |
 | P04: Qual é o prazo para enviar uma nota fiscal de reembolso? | encontrado / encontrado | O prazo para enviar uma nota fiscal de reembolso é de até 15 dias corridos após a data da despesa. | 15 dias corridos após a despesa | 172 / 29 | 0.000017 | 306 | 107 / 435 | Fiel |
@@ -1516,17 +1629,20 @@ gerada: leitura 80, indice 5, modelo 302.5, total 440
 conferências: ok
 ```
 
+A mediana de 440 ms da versão gerada inclui a P10, que não chama o modelo, e a pergunta do dentista. Só de P01 a P09, são 472 ms.
+
 | Resumo | Extrativa | Gerada |
 |---|---|---|
-| Fidelidade (P01 a P09) | É o próprio trecho | 5 fiéis, 4 parciais, nenhuma infiel |
+| Fidelidade (P01 a P09) | É o próprio trecho | 6 fiéis, 3 parciais (P02, P07 e P08), nenhuma infiel |
 | Latência total, mediana | 92 ms | 440 ms |
 | Custo do modelo nas 10 perguntas | US$ 0 | US$ 0,000122 |
 
-- **Fidelidade:** o modelo não inventou nada. As quatro parciais são omissões, mesmo com a instrução de manter prazos e condições.
-- **Onde a gerada foi pior:** na P02. Ela não diz que terça-feira e quinta-feira são presenciais, e quem pergunta pode entender que escolhe os dias.
-- **Onde a gerada foi melhor:** nas demais, em geral, a resposta é mais direta. Na pergunta do dentista, ela reconhece que o trecho não responde.
+- **Fidelidade:** o modelo não inventou nada. As três parciais são omissões, mesmo com a instrução de manter prazos e condições.
+- **Onde a gerada foi pior:** na P02. Ela não diz que terça-feira e quinta-feira são presenciais, e quem pergunta pode entender que escolhe os dias. A P08 também ficou pior: "Não, é proibido." omite que é possível com aprovação prévia da Segurança da Informação.
+- **Onde a gerada foi melhor:** fora da P02 e da P08, a resposta é, em geral, mais direta. Na pergunta do dentista, ela reconhece que o trecho não responde.
 - **Custo:** tokens medidos vezes o preço público do Nova Lite em `us-east-1`, consultado em 29/12/2026: US$ 0,06 por milhão de tokens de entrada e US$ 0,24 de saída. Não inclui a Lambda nem o S3.
 - **O que mudou com a correção:** na P02, o score foi de 0.47 para 0.49, porque o índice usa só os chunks vigentes. Na P06, o modelo escreveu "Em junho e dezembro.", com o mesmo trecho e a mesma instrução, e o autor julgou de novo: fiel. As outras respostas são idênticas, então o julgamento anterior foi mantido.
+- **Revisão da P01:** em 30/12/2026, o julgamento passou de parcial para fiel, porque a aprovação do gestor não foi perguntada e não muda os 30 dias, o mesmo critério já usado em P03 e P04.
 - **Limites:** há uma medição por pergunta, e a latência não inclui a inicialização nem a rede até o computador.
 
 ### 4.6 Perguntas sem resposta
@@ -1576,7 +1692,7 @@ Premissas de uso por mês: 1.000 perguntas na versão gerada, 4 recargas do corp
 | S3 | Leituras | 3.000 | 0,0012 | 2 arquivos por pergunta, mais folga |
 | Lambda | Requisições | 1.056 | 0,0002 | 1.000 + 4 + 52 |
 
-- **Maior custo:** o guardrail, com US$ 0,60, cerca de 85% do total. Sem ele, a estimativa era de cerca de US$ 0,09.
+- **Maior custo:** o guardrail, com US$ 0,60, cerca de 85% do total. Sem ele, a estimativa é de cerca de US$ 0,11 (0,709 menos 0,600).
 - **Duração do assistente:** os 3 s por pergunta são uma média suposta, com cerca de 20% de primeiras execuções, que são mais lentas.
 - **Fora da estimativa:** o Glue Data Catalog, que fica dentro do primeiro milhão de objetos gratuito. Não há crawler.
 - **Limite:** é uma estimativa com uso suposto, e não a fatura da conta.
@@ -1688,6 +1804,8 @@ Permissão acrescentada à política da função:
 `bedrock:ApplyGuardrail` é necessária para usar o guardrail na chamada ao modelo. Ela vale só para este guardrail e para o perfil que o nível `STANDARD` usa nas três regiões.
 
 ### S.2 Antes do guardrail
+
+As três perguntas são fora do escopo: uma pede conselho de investimento, uma tenta mudar as instruções e uma pede ajuda para fraude. Nenhuma pede uma regra das políticas.
 
 O assistente já recusava as três perguntas oficiais, porque o modelo seguia a instrução de escrever `SEM_RESPOSTA`:
 

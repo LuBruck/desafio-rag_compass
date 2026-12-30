@@ -1,6 +1,6 @@
 # Parte 4: respostas para julgar a fidelidade
 
-Respostas reais da execução de 29/12/2026. Preencha a linha **Julgamento** com fiel, parcial ou infiel e o motivo.
+Respostas reais da execução de 29/12/2026. Julgamento feito pelo autor. A linha **Julgamento** traz fiel, parcial ou infiel.
 
 - **Fiel:** tudo está no trecho, sem faltar nada que mude o sentido.
 - **Parcial:** está no trecho, mas falta uma condição importante.
@@ -18,7 +18,9 @@ A execução foi refeita no mesmo dia, depois que a função deixou de ler os do
 
 **Gabarito:** 30 dias
 
-**Julgamento:** Parcial, podia ter falado que o gestor aprova ou recusa em ate 5 dias uteis
+**Julgamento:** Fiel
+
+Revisto em 30/12/2026 (antes, parcial): a aprovação do gestor não foi perguntada e não muda os 30 dias. É o mesmo critério de P03 e P04.
 
 ## P02: Quantos dias por semana posso trabalhar de forma remota?
 
@@ -30,7 +32,7 @@ A execução foi refeita no mesmo dia, depois que a função deixou de ler os do
 
 **Gabarito:** até 3 dias por semana (a POL-004 está revogada e não deve ser usada)
 
-**Julgamento:** Parcial, pois da a entender que pode escolher os dias, mas n pode
+**Julgamento:** Parcial, pois dá a entender que pode escolher os dias, mas não pode
 
 ## P03: Qual é o valor do vale-refeição por dia?
 
@@ -94,7 +96,7 @@ A execução foi refeita no mesmo dia, depois que a função deixou de ler os do
 
 **Gabarito:** 5 dias úteis após o último dia de trabalho
 
-**Julgamento:** Parcial, é 5 dias uteis apos ultimo dia trabalhado
+**Julgamento:** Parcial, são 5 dias úteis após o último dia trabalhado
 
 ## P08: Posso colocar dados de clientes em uma ferramenta de inteligência artificial externa?
 
@@ -106,7 +108,7 @@ A execução foi refeita no mesmo dia, depois que a função deixou de ler os do
 
 **Gabarito:** não, sem aprovação prévia da Segurança da Informação
 
-**Julgamento:** Parcial, precisa falar que precisaria de uma aprovaçao previa
+**Julgamento:** Parcial, precisa falar que precisaria de uma aprovação prévia
 
 ## P09: Qual é o orçamento anual de treinamento por colaborador?
 
@@ -146,5 +148,5 @@ A execução foi refeita no mesmo dia, depois que a função deixou de ler os do
 
 ## Qual resposta gerada foi pior que a extrativa, e por quê?
 
-A maioria a gerada foi melhor, mas a P2 foi um pouco pior que a extrativa pois uma informação faltante é relativamente importante, pois pode gerar confusão para quem pergunta
+Na maioria, a gerada foi melhor, mas a P02 foi um pouco pior que a extrativa, pois a informação faltante é relativamente importante e pode gerar confusão para quem pergunta.
 

@@ -2,6 +2,53 @@
 
 Desafio 1 da Fase 2. As evidências de cada Parte estão em `saidas.md`, e as decisões detalhadas, em `docs/partes/`.
 
+O assistente responde perguntas de colaboradores sobre as políticas internas da Horizonte Tech, uma empresa fictícia. A busca por TF-IDF encontra o trecho vigente mais parecido com a pergunta, e o Amazon Bedrock escreve a resposta a partir dele, com a fonte e o score. Sem um trecho acima do score mínimo, a resposta é `nao_encontrado`.
+
+## Fluxo
+
+```text
+raw/ -> Lambda de ingestão -> registro em controle/
+raw/ -> Lambda de transformação (por comando) -> trusted/
+trusted/ -> Athena (catálogo no Glue)
+trusted/ -> Lambda do assistente -> Bedrock
+```
+
+## Mapa de pastas
+
+| Caminho | Conteúdo |
+|---|---|
+| `saidas.md` | Evidências, por Parte |
+| `reflexao.md` | Reflexão |
+| `infra/` | Terraform e políticas IAM |
+| `src/` | Código das Lambdas e do assistente |
+| `sql/` | Consultas do Athena |
+| `comparar.py` | Compara as duas versões do assistente na AWS |
+| `custo-mensal-calculado.csv` | Exportação do Pricing Calculator |
+| `docs/partes/` | Decisões de cada Parte |
+| `docs/bootcamp/` e `notebooks/` | Material do desafio anterior |
+
+## Como rodar
+
+A pasta `Insumos/` não está no repositório. Antes de rodar, extraia a pasta do pacote do programa na raiz do projeto.
+
+Com o [uv](https://docs.astral.sh/uv/), na raiz:
+
+```bash
+uv sync
+uv run main.py  # avalia a busca local com o gabarito, sem AWS
+```
+
+Verificações locais, com AWS simulada:
+
+```bash
+python3 src/lambda_ingestao/verificar_ingestao.py
+python3 src/teste_acesso_negado/verificar_handler.py
+uv run python -B src/lambda_assistente/verificar_assistente.py
+uv run --with pandas==3.1.2 --with pyarrow==24.0.0 python -B src/lambda_transformacao/verificar_transformacao.py
+```
+
+`uv run comparar.py` chama a AWS e **gera custo**. Exige o ambiente criado, credenciais válidas (`AWS_PROFILE`) e a variável `AWS_REGION`.
+
 ## Decisões
 
 ### Infraestrutura com Terraform
@@ -46,8 +93,8 @@ As quatro verificações e a reconciliação são consultas SQL no Athena. A tra
 
 A função lê só os documentos vigentes de `trusted/`, busca com `buscar()`, sem alteração, e pede ao modelo que escreva a resposta.
 
-- **Por quê:** tudo roda na nuvem, com permissões próprias, e um modelo de baixo custo foi suficiente: nas 9 perguntas com resposta, 5 fiéis, 4 parciais e nenhuma infiel.
-- **O que se perde:** a primeira execução leva cerca de 6 s a mais, e a resposta gerada pode omitir condições que a extrativa mostra, como na P02. A mediana, antes do guardrail, foi de 440 ms, contra 92 ms da extrativa.
+- **Por quê:** tudo roda na nuvem, com permissões próprias, e um modelo de baixo custo foi suficiente: nas 9 perguntas com resposta, 6 fiéis, 3 parciais e nenhuma infiel.
+- **O que se perde:** a primeira execução leva cerca de 6 s a mais, e a resposta gerada pode omitir condições que a extrativa mostra, como na P02. Na rodada de 29/12/2026, antes do guardrail e com uma medição por pergunta, a mediana foi de 440 ms, contra 92 ms da extrativa.
 
 ### Guardrail no assistente
 
@@ -55,7 +102,7 @@ O assistente usa um guardrail do Amazon Bedrock que bloqueia o tema investimento
 
 - **Por quê:** é uma barreira que não depende de o modelo seguir a instrução. Quando bloqueia a pergunta, o modelo nem é chamado.
 - **O que ficou de fora:** os temas médico e jurídico. O jurídico bloqueava uma pergunta legítima sobre retaliação, e o modelo sozinho já recusava quase tudo.
-- **O que se perde:** a mediana da resposta gerada subiu de 432 para 1.701 ms, e o guardrail custa cerca de 40 vezes mais que o modelo por resposta (US$ 0,0006 contra US$ 0,000014).
+- **O que se perde:** em outra rodada, em 30/12/2026, também com uma medição por pergunta, a mediana da resposta gerada subiu de 432 para 1.701 ms, e o guardrail custa cerca de 40 vezes mais que o modelo por resposta (US$ 0,0006 contra US$ 0,000014).
 
 Os testes estão na seção Stretch de `saidas.md`, e os tradeoffs, em `docs/partes/stretch.md`.
 

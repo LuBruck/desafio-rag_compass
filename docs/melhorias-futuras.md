@@ -2,7 +2,7 @@
 
 Situação em 29/12/2026: **nenhuma melhoria deste documento está implementada.** São planos possíveis, para fazer somente se sobrar tempo depois das Partes 3, 4 e 5. O básico do desafio não depende de nenhum deles.
 
-A exceção é a última seção, "Teste do fluxo completo, ao final": ela não é opcional e precisa ser feita antes da remoção dos recursos na Parte 5.
+Isso vale também para a última seção, "Teste ampliado do fluxo completo".
 
 ## O que vale hoje
 
@@ -121,9 +121,11 @@ Um segundo modelo classificaria cada resposta como fiel, parcial ou infiel. Na P
 
 Para o básico, a escolha é bloquear a publicação. A Parte 3 demonstrou esse tratamento com um campo vazio no CSV (`docs/partes/parte-3.md`, D4 e D5).
 
-## Teste do fluxo completo, ao final
+## Teste ampliado do fluxo completo
 
-Decidido em 29/12/2026: ao testar o fluxo inteiro, provocar também uma falha para cada verificação da Parte 3. Até aqui, só a de nulos foi vista falhando. Precisa ser feito antes da remoção dos recursos na Parte 5.
+Decidido em 29/12/2026: ao testar o fluxo inteiro, provocar também uma falha para cada verificação da Parte 3. Até aqui, só a de nulos foi vista falhando.
+
+Atualização de 30/12/2026: o teste é opcional e não foi feito. O teste que o usuário considerava necessário era o da Parte 3, com um campo vazio no CSV (`saidas.md`, seções 3.4 a 3.6).
 
 - [ ] **Contagem e reconciliação** (`sql/07`, `sql/11` e `sql/12`): enviar a `raw/` a POL-006 com uma seção a mais e consultar antes de rodar a transformação. `raw` fica com 47 seções e `trusted` com 46.
 - [ ] **Duplicidade** (`sql/09`): a transformação agora recusa seção repetida. Mostrar o bloqueio na AWS. Para ver a consulta falhar, o dado repetido precisa ser gravado direto em `trusted/`.

@@ -97,7 +97,7 @@ Preços do S3 consultados na AWS Price List em 23/12/2026. Níveis gratuitos con
 
 ## Como recriar o ambiente
 
-Pré-requisitos: Terraform 1.17 ou superior (série 1.x), AWS CLI e um perfil com permissão para criar os recursos acima. O nome do bucket precisa ser único em toda a AWS.
+Pré-requisitos: Terraform 1.17 ou superior (série 1.x), AWS CLI, uv, a pasta `Insumos/` na raiz e um perfil com permissão para criar os recursos acima. O nome do bucket precisa ser único em toda a AWS.
 
 ```bash
 export AWS_PROFILE=<perfil>
@@ -106,10 +106,19 @@ export TF_VAR_bucket=<nome-do-bucket>
 export TF_VAR_conta_do_layer_pandas=<conta-do-layer>  # desde a Parte 2
 aws sso login
 
+# na raiz do projeto: monta o pacote do assistente, exigido pelo plan
+bash infra/empacotar_assistente.sh
+
 cd infra
 terraform init
 terraform plan
 terraform apply
+cd ..
+
+# carga dos insumos e geração das tabelas, depois do apply
+aws s3 cp Insumos/metadados.csv s3://<nome-do-bucket>/raw/metadados.csv
+aws s3 cp Insumos/corpus s3://<nome-do-bucket>/raw/corpus/ --recursive --exclude '*' --include '*.md'
+aws lambda invoke --function-name horizonte-transformacao <arquivo-de-resposta>
 ```
 
 Para remover tudo, inclusive os arquivos do bucket: `terraform destroy`, na mesma pasta e com o mesmo state.

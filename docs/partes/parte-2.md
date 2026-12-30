@@ -75,6 +75,7 @@ Entradas: `metadados.csv` e 12 documentos. Saídas esperadas: 12 linhas em `docu
 ### D5: `chunks` particionada por `status`
 - **Escolha:** a coluna pedida no enunciado.
 - **Por que combina com o uso:** o assistente só responde com documentos vigentes, então o filtro por `status` aparece em toda consulta de consumo.
+- **Nota (30/12/2026):** o assistente não usa o Athena. A justificativa correta está em `saidas.md`, seção 2.4.
 - **O que ganho:** o Athena ignora os arquivos do outro status.
 - **O que perco:** arquivos menores e mais partições. Os revogados são só 3 de 46 chunks, cerca de 5% do texto. Por isso, filtrar `vigente` economiza pouco, e a diferença grande aparece ao filtrar `revogada`.
 - **Limite da economia:** o Athena cobra no mínimo 10 MB por consulta. Neste volume, os bytes lidos caem, mas o valor cobrado é o mesmo.

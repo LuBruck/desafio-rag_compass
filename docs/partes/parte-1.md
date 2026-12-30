@@ -1,6 +1,6 @@
 # Parte 1: ingestão por evento
 
-Situação: concluída em 27/12/2026. A troca do gatilho para EventBridge continua em aberto (D1).
+Situação: concluída em 27/12/2026. A entrega usa o evento direto, e o EventBridge ficou como melhoria futura (D1).
 
 ## Objetivo e rubrica
 
@@ -27,6 +27,7 @@ Entradas: 13 arquivos em `raw/`. Saídas: 13 registros em `controle/ingestao/` e
 - **O que perco:** se a função falhar na primeira execução e nas duas novas tentativas, o evento é descartado. Não há fila de falhas nem alarme: a perda só aparece no log ou na contagem de registros. O tratamento é reenviar o arquivo.
 - **Quando eu mudaria:** com volume maior ou sem alguém conferindo a contagem, a SQS com fila de falhas compensaria. Com vários consumidores do mesmo evento, o EventBridge compensaria.
 - **Adendo, em aberto (27/12/2026):** o usuário prefere S3 → EventBridge → Lambda, para facilitar mudanças de regra, destino ou filtro, e aguarda um aval para trocar. Sem o aval, vale o evento direto. A troca mudaria o gatilho no Terraform, a permissão de invocação e a leitura do evento em `registro.py`. A gravação do registro e a role da função continuariam iguais.
+- **Decisão final (30/12/2026):** a entrega usa o evento direto. O supervisor aprovou o EventBridge, mas a troca ficou como melhoria futura (`docs/melhorias-futuras.md`).
 
 ### D2: `raw/` repete a estrutura dos insumos
 - **Escolha:** `raw/metadados.csv` e `raw/corpus/*.md`.
@@ -39,7 +40,7 @@ Entradas: 13 arquivos em `raw/`. Saídas: 13 registros em `controle/ingestao/` e
 - **Escolha:** `controle/ingestao/<caminho dentro de raw>/<etag>.json`. Exemplo: `controle/ingestao/corpus/POL-002_ferias.md/<etag>.json`.
 - **Alternativas:** somente o nome do arquivo e o etag, como planejado na D2 da Parte 0.
 - **O que ganho:** arquivos iguais em pastas diferentes geram registros diferentes. Só com o nome, o segundo seria ignorado.
-- **O que perco:** chaves mais longas. Continua valendo a limitação já aceita na Parte 0: se um arquivo mudar e voltar ao conteúdo antigo, a volta aparece como `ja_processado`.
+- **O que perco:** chaves mais longas. Continua valendo a limitação já aceita na Parte 0: se um arquivo mudar e voltar ao conteúdo antigo, a volta aparece como `ja_processado`. Além disso, o mesmo arquivo enviado em partes (multipart) pode ter outro etag e gerar um segundo registro. Os 13 arquivos não são afetados.
 - **Quando eu mudaria:** se fosse preciso guardar o histórico de todos os envios, e não de cada conteúdo distinto.
 
 ### D4: idempotência com escrita condicional

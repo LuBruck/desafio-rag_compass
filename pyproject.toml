@@ -1,7 +1,7 @@
 [project]
 name = "desafio-rag"
 version = "0.1.0"
-description = "Assistente RAG de politicas internas (Desafio Bootcamp SEP26)"
+description = "Assistente RAG de políticas internas da Horizonte Tech na AWS (Desafio 1, Fase 2)"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
