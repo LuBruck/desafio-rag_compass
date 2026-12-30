@@ -2,24 +2,36 @@
 #    uv export --format requirements-txt --no-dev --no-hashes
 cloudpickle==3.1.2
     # via joblib
+cramjam==2.15.1
+    # via fastparquet
+fastparquet==2026.11.0
+    # via desafio-rag
+fsspec==2026.9.0
+    # via fastparquet
 joblib==1.6.0
     # via scikit-learn
 narwhals==2.26.0
     # via scikit-learn
 numpy==2.4.6 ; python_full_version < '3.12'
     # via
+    #   fastparquet
     #   pandas
     #   rank-bm25
     #   scikit-learn
     #   scipy
 numpy==2.5.3 ; python_full_version >= '3.12'
     # via
+    #   fastparquet
     #   pandas
     #   rank-bm25
     #   scikit-learn
     #   scipy
+packaging==26.3
+    # via fastparquet
 pandas==3.0.6
-    # via desafio-rag
+    # via
+    #   desafio-rag
+    #   fastparquet
 python-dateutil==2.9.0.post0
     # via pandas
 rank-bm25==0.2.2

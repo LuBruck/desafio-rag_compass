@@ -1,0 +1,20 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "GravarRegistroDeIngestao",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::${BUCKET}/controle/ingestao/*"
+    },
+    {
+      "Sid": "EscreverLogsDaFuncao",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:${REGIAO}:${ID_CONTA}:log-group:/aws/lambda/${FUNCAO}:*"
+    }
+  ]
+}

@@ -26,7 +26,6 @@ def construir_indice(df_chunks: pd.DataFrame) -> tuple[TfidfVectorizer, object]:
         strip_accents="unicode",
         stop_words=STOPWORDS_PT,
     )
-    # ADR-011: fit inclui revogados; filtro de vigencia fica na busca
     matriz_chunks = vetorizador.fit_transform(texto_indexado)
 
     assert matriz_chunks.shape == (

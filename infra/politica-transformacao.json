@@ -1,0 +1,43 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "LerOrigem",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": [
+        "arn:aws:s3:::${BUCKET}/raw/metadados.csv",
+        "arn:aws:s3:::${BUCKET}/raw/corpus/*"
+      ]
+    },
+    {
+      "Sid": "ListarCorpus",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::${BUCKET}",
+      "Condition": {
+        "StringEquals": {
+          "s3:prefix": "raw/corpus/"
+        }
+      }
+    },
+    {
+      "Sid": "GravarTabelas",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": [
+        "arn:aws:s3:::${BUCKET}/trusted/documentos/*",
+        "arn:aws:s3:::${BUCKET}/trusted/chunks/*"
+      ]
+    },
+    {
+      "Sid": "EscreverLogsDaFuncao",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:${REGIAO}:${ID_CONTA}:log-group:/aws/lambda/${FUNCAO}:*"
+    }
+  ]
+}

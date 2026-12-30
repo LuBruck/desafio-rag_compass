@@ -1,264 +1,264 @@
-# Desafio Bootcamp — Assistente de Perguntas e Respostas sobre Políticas Internas
+# Desafio 1: do dado ao assistente na nuvem
 
-**AI/R Fellowship SEP26 · Bootcamp · Fase 1 · Sprint 2 · Semana 3**
+**Fellowship AWS AI FDE Foundations · Turma SEP26**
+Data & AI Innovation Studio · AI/R Company
 
-Tema: Jornada do Colaborador · RAG (Retrieval-Augmented Generation) com recuperação local, sem chave de API.
+> Transcrição de `[AIR] [01 Fellowship] Desafio-Desafio1Sprints1e2Semanas4e5-SEP26Fase2-Fellows - v4 - 19-11-2026.pdf` ([APROVADO] v4.0 · 19/11/2026 · Vinícius Borges Fortes).
 
-| | |
+## Fase 2 · Sprints 1 e 2 · Semanas 4 e 5 · Desafio 1
+
+| Item | Informação |
 |---|---|
-| **Programa** | AI/R Fellowship SEP26 · Bootcamp (Fase 1) |
-| **Encontros** | 22/09/2026 apresentação · 24/09/2026 tira-dúvidas, 10:00 às 11:30 |
-| **Entrega** | Até 29/09/2026, 23h59 · prazo único |
-| **Modalidade** | Individual · envio único via AI/R Learning |
+| Fase | Fase 2 (Estágio Formativo) |
+| Sprints | Sprint 1 (Cloud AWS e Amazon Bedrock) e Sprint 2 (Data Lake e ETL serverless) |
+| Semanas | Semana 4 (apresentação do desafio) e Semana 5 (entrega) |
+| Prazo | Prazo único para toda a turma: 31/12/2026, até 23h. |
+| Tempo estimado | Cerca de 20 horas |
+| Trilhas Udemy | Sprint 1: https://aircompany.udemy.com/learning-paths/12680457/ · Sprint 2: https://aircompany.udemy.com/learning-paths/12681323/ |
+| Entrega | Individual. Um único envio no AI/R Learning, com o link do Pull Request. |
+| Nota | Rubrica de 6 dimensões, de 1 a 5. Nota final de 0 a 100. Mínimo de 80. |
 
 ---
 
-## 01. Antes de começar
+## 1. Antes de começar
 
-Este desafio usa o que você estudou na Sprint 1 (Python e Pandas) e na Semana 3 (conceitos de LLM, embeddings e RAG). Você vai construir um assistente que responde perguntas de novos colaboradores usando um conjunto de políticas internas de uma empresa fictícia.
+Este desafio continua o trabalho do Bootcamp e das Sprints 1 e 2. Você não começa do zero.
 
-**Você precisa ter:**
-- Python 3.10 ou superior instalado.
-- As bibliotecas `pandas` e `scikit-learn`. Opcional: `rank_bm25`.
-- O pacote de insumos `insumos_Desafio_Bootcamp_SEP26.zip`, disponível na AI/R Learning junto com este documento.
+### Pré-requisitos
 
-Tempo estimado de trabalho: entre 8 e 10 horas ao longo da semana.
+- Acesso à conta da AWS indicada para você, descrita na seção Onde desenvolver.
+- Um repositório Git próprio, com uma branch (ramo) para o desafio.
+- O seu assistente de perguntas e respostas do Desafio Bootcamp funcionando no seu computador, com as funções `buscar()` e `responder()`.
 
-> **Acessibilidade neste desafio**
-> - Toda evidência deve ser apresentada em texto, mesmo que sejam enviadas imagens, vídeos ou capturas de tela.
-> - A saída do seu assistente segue um modelo textual fixo (seção "Modelo de saída acessível"). Esse modelo funciona com leitores de tela e não usa cor para transmitir informação.
-> - Se você precisar de formato alternativo dos insumos (por exemplo, arquivo .txt em vez de .md) ou de qualquer outro apoio, fale com o SM até 24/09. O pedido não altera o prazo de entrega.
-> - Os documentos do corpus usam títulos reais em Markdown (uma cerquilha para o título e duas cerquilhas para as seções), o que facilita a navegação por leitor de tela e também o chunking.
+### Insumos
+
+- O pacote `insumos_Desafio_Bootcamp_SEP26.zip`, o mesmo do Desafio Bootcamp. Ele traz o corpus (conjunto de documentos) da empresa fictícia Horizonte Tech: 12 arquivos em Markdown, sendo 11 políticas internas e 1 documento de perguntas frequentes.
+- O arquivo `metadados.csv`, com uma linha por documento e as colunas `doc_id`, `titulo`, `area_responsavel`, `vigencia_inicio`, `versao`, `status` e `arquivo`.
+- O arquivo `perguntas_gabarito.csv`, com as 10 perguntas do Desafio Bootcamp.
+- O que você produziu nos workshops das Sprints 1 e 2, como o bucket, a política IAM, a função Lambda, as tabelas e as consultas. Você pode reaproveitar esse material como ponto de partida de cada Parte.
+
+### Tempo estimado
+
+Cerca de 20 horas de trabalho.
+
+**Leia o documento inteiro antes de criar qualquer recurso na AWS. As Partes têm ordem. Cada Parte pede uma evidência em texto.**
+
+### Acessibilidade neste desafio
+
+- Toda evidência é entregue em texto. Não é necessário enviar imagem, captura de tela, áudio ou vídeo.
+- Nenhuma instrução depende de cor. Quando uma tela da AWS usar cor para indicar estado, registre o estado por escrito.
+- Cada termo técnico em inglês é explicado no Glossário rápido.
+- Se você precisa de um formato alternativo ou de outro recurso de acessibilidade, fale com o Scrum Master (SM) da sua turma.
 
 ---
 
-## 02. Glossário rápido
-
-Termos em inglês aparecem em **negrito**. A explicação está em português.
+## 2. Glossário rápido
 
 | Termo | Explicação |
 |---|---|
-| **RAG (Retrieval-Augmented Generation)** | Técnica em que o sistema primeiro recupera trechos relevantes de documentos e depois monta a resposta com base nesses trechos. Neste desafio, a parte de recuperação é obrigatória e a parte de geração com modelo de linguagem é opcional (Stretch). |
-| **Retrieval** | Recuperação. Etapa que busca, em uma coleção de textos, os trechos mais parecidos com a pergunta. |
-| **Corpus** | Conjunto de documentos usados como fonte de respostas. Aqui, 12 arquivos de políticas internas. |
-| **Chunk / chunking** | Chunk é um pedaço de texto. Chunking é o processo de dividir cada documento em pedaços menores para indexação. |
-| **Índice / indexação** | Estrutura que representa cada chunk de forma numérica para permitir busca rápida por similaridade. |
-| **TF-IDF (Term Frequency, Inverse Document Frequency)** | Método clássico que representa cada texto por um vetor de pesos de palavras. Palavras frequentes em um chunk e raras no corpus recebem peso alto. |
-| **BM25** | Método de ranqueamento por palavras, alternativo ao TF-IDF, muito usado em motores de busca. Opcional neste desafio. |
-| **Top-k** | Os k resultados mais bem ranqueados. Exemplo: top-3 são os três chunks mais parecidos com a pergunta. |
-| **Score de similaridade** | Número que indica quão parecidos são a pergunta e um chunk. Quanto maior, mais parecido. Aqui usamos similaridade do cosseno, que varia de 0 (nada em comum) a 1 (idêntico). |
-| **Threshold** | Limiar. Valor mínimo de score abaixo do qual o assistente responde que não encontrou a informação. |
-| **Resposta extrativa** | Resposta formada por trechos copiados do próprio documento, sem reescrever. É o modo obrigatório deste desafio. |
-| **Ground truth** | Gabarito. Conjunto de perguntas com o documento e a resposta esperados, usado para medir o assistente. |
-| **Hit@k** | Métrica que vale 1 quando o documento esperado aparece entre os k primeiros resultados, e 0 caso contrário. |
-| **Embedding** | Representação numérica de um texto produzida por um modelo de linguagem. Estudado na Semana 3. Não é obrigatório neste desafio; pode ser usado no Stretch. |
-| **LLM (Large Language Model)** | Modelo de linguagem de grande porte. Não é obrigatório neste desafio; pode ser usado no Stretch com um modelo local. |
+| Bucket | Recipiente do Amazon S3 que guarda arquivos. Cada arquivo guardado é chamado de objeto. |
+| IAM | Identity and Access Management. Serviço da AWS que define quem pode fazer o quê. |
+| Role | Papel do IAM. Identidade com permissões que um serviço, como o Lambda, assume para executar. |
+| Least privilege | Menor privilégio. Conceder somente as ações e os recursos necessários para a tarefa. |
+| Lambda | Serviço da AWS que executa uma função em resposta a um evento, sem servidor para administrar. |
+| Data Lake | Repositório de dados em arquivos, organizado em zonas. Neste desafio: raw (dado original), trusted (dado validado) e refined (dado pronto para consumo). |
+| Crawler | Recurso do AWS Glue que examina arquivos, identifica colunas e tipos e registra a tabela no catálogo. |
+| Data Catalog | Catálogo do AWS Glue. Guarda a descrição das tabelas. Os dados continuam no S3. |
+| Athena | Serviço da AWS que executa consultas SQL sobre arquivos do S3. O custo depende dos dados varridos (lidos) pela consulta. |
+| Parquet | Formato de arquivo colunar. Permite ler somente as colunas usadas na consulta. |
+| Partição | Divisão dos arquivos de uma tabela pelo valor de uma coluna, por exemplo o mês. |
+| Idempotência | Propriedade de um processo que pode ser repetido sem duplicar nem corromper o resultado. |
+| Reconciliação | Conferência entre origem e destino. Aqui: comparar a zona raw com a zona trusted. |
+| Amazon Bedrock | Serviço da AWS que dá acesso, por API, a modelos de linguagem. |
+| Chunk | Trecho de um documento. No Desafio Bootcamp, cada seção de uma política é um chunk. |
+| Threshold | Limiar. Valor mínimo de score (pontuação) abaixo do qual o assistente responde que não encontrou a informação. |
+| Token | Unidade de texto que o modelo lê e gera. O custo da chamada depende dos tokens de entrada e de saída. |
+| Guardrail | Conjunto de regras do Amazon Bedrock que avalia a pergunta e a resposta e pode bloquear conteúdo. |
+| Pull Request (PR) | Pedido de revisão e incorporação de código em um repositório. |
 
 ---
 
-## 03. Contexto
+## 3. Contexto
 
-A Horizonte Tech Ltda. é uma empresa fictícia. Todo mês ela recebe novos colaboradores. A área de Pessoas e Cultura recebe as mesmas perguntas repetidas vezes: quantos dias posso trabalhar remoto, qual o valor do vale-refeição, como pedir reembolso.
+A Horizonte Tech é a empresa fictícia do Desafio Bootcamp. Hoje, os dados das políticas e o assistente funcionam somente no seu computador. A empresa precisa que eles rodem na nuvem, com custo conhecido e com dados catalogados.
 
-A empresa tem 12 documentos de políticas internas em Markdown. Um deles está revogado e foi substituído por uma versão nova. As duas versões continuam no corpus, como acontece em empresas reais.
+Sua tarefa é levar esses dados e o assistente para a AWS. Ao final, você terá um pipeline (sequência de etapas de processamento) de dados sem servidor e o assistente gerando respostas com um modelo do Amazon Bedrock, sempre com a fonte citada.
 
-Sua tarefa é construir um assistente que recebe uma pergunta em português, encontra o trecho da política que responde à pergunta, devolve esse trecho como resposta e cita o documento e a seção de origem. Quando a informação não existe no corpus, o assistente deve dizer isso de forma clara, em vez de inventar.
-
-Todo o conteúdo do corpus é sintético. Nenhuma regra ali descrita corresponde a uma empresa real.
+**Aviso de conteúdo sintético.** A empresa, as políticas e os dados são fictícios e foram criados para este programa. Não use dados reais de pessoas nem de empresas.
 
 ---
 
-## 04. Onde desenvolver
+## 4. Onde desenvolver
 
-Você pode usar um notebook Jupyter ou scripts Python (.py). Tudo roda na sua máquina. Não é necessária conexão com nenhum serviço externo depois de instalar as bibliotecas.
-
-```bash
-pip install pandas scikit-learn
-# opcional, apenas se quiser comparar com BM25:
-pip install rank_bm25
-```
+- **Conta da AWS:** a conta indicada para você pelo programa, vinculada à conta-matriz da turma. Use somente essa conta.
+- **Região, modelos do Amazon Bedrock e serviços liberados:** siga as regras e as políticas pré-configuradas no console, na conta-matriz à qual a sua conta está vinculada. Use somente o que estiver liberado.
+- **Limite de gasto:** 5 dólares por Fellow, por mês. Acompanhe o seu gasto no console desde o primeiro dia.
+- O crawler do AWS Glue é cobrado a cada execução, mesmo quando termina em segundos. Execute o crawler só quando a estrutura dos dados mudar.
+- **Repositório:** use um repositório Git próprio, com uma branch para o desafio e um Pull Request.
+- **Código:** Python, como no Bootcamp.
+- Não coloque chave de acesso, senha ou token no código nem no repositório.
+- Não use conta pessoal com cartão de crédito para este desafio.
+- Se o seu acesso falhar, avise o Scrum Master no mesmo dia. Registre a mensagem de erro em texto.
 
 ### Modelo de saída acessível
 
-Toda resposta do seu assistente deve ser impressa em texto puro, com exatamente estes cinco campos, nesta ordem e com estes rótulos:
+O assistente usa o mesmo modelo de saída acessível do Desafio Bootcamp: texto puro, com exatamente cinco campos, nesta ordem e com estes rótulos em maiúsculas: `PERGUNTA`, `RESPOSTA`, `FONTE`, `SCORE` e `STATUS`.
 
-```
-PERGUNTA: Quantos dias por semana posso trabalhar de forma remota?
-RESPOSTA: O colaborador pode trabalhar de forma remota em até 3 dias por semana. Os dias presenciais obrigatórios são terça-feira e quinta-feira.
-FONTE: POL-005 | Política de Trabalho Híbrido (versão 2) | Seção: Regra de trabalho remoto
-SCORE: 0.61
-STATUS: encontrado
-```
+- `FONTE` traz o identificador do documento, o título e a seção de origem, como no Desafio Bootcamp. Quando não há resposta, o valor é `nenhuma`.
+- `SCORE` é o score de similaridade do trecho recuperado.
+- `STATUS` aceita apenas os valores `encontrado` e `nao_encontrado`.
+- Não use cores, emojis ou símbolos gráficos para indicar sucesso ou falha.
 
-Quando não houver resposta no corpus:
+Na versão gerada, só o campo `RESPOSTA` muda: ele passa a trazer o texto escrito pelo modelo. `FONTE` e `SCORE` continuam vindo da função `buscar()`, e não do texto gerado.
 
-```
-PERGUNTA: Qual é a política de estacionamento da empresa?
-RESPOSTA: Não encontrei essa informação nas políticas vigentes. Procure a área de Pessoas e Cultura.
-FONTE: nenhuma
-SCORE: 0.07
-STATUS: nao_encontrado
-```
-
-Os valores de SCORE dos exemplos acima são ilustrativos. Os seus dependerão do pré-processamento escolhido.
-
-> **Regras do modelo de saída**
-> Os rótulos ficam em maiúsculas; o campo STATUS aceita apenas os valores "encontrado" e "nao_encontrado"; não use cores, emojis ou símbolos gráficos para indicar sucesso ou falha.
+Uma pergunta sem resposta no corpus continua com `STATUS` `nao_encontrado` e com a mensagem padrão. O assistente não deve inventar uma resposta.
 
 ---
 
-## 05. Atividades
+## 5. Atividades
 
-Faça as Partes 0 a 5 em ordem. Cada Parte tem uma evidência textual obrigatória, que deve aparecer no arquivo `saidas.md` da sua entrega.
+### Parte 0: setup
 
-### P0 — Setup e leitura do corpus
+Prepare o ambiente com menor privilégio.
 
-1. Descompacte o pacote de insumos. Confira que existem 12 arquivos na pasta `corpus`, além de `metadados.csv` e `perguntas_gabarito.csv`.
-2. Leia `metadados.csv` com pandas. Para cada linha, leia o arquivo Markdown correspondente e guarde o texto completo em uma coluna `texto`.
-3. Confirme que a coluna `status` tem exatamente 11 documentos vigentes e 1 revogado.
+- Confirme o seu acesso à conta da AWS.
+- Crie um bucket com três prefixos, um para cada zona: `raw`, `trusted` e `refined`.
+- Crie uma política IAM mínima para o papel que a função Lambda vai usar. Liste cada permissão e explique por que ela é necessária.
+- Faça um teste de acesso negado: tente, com o mesmo papel, uma ação fora da política e registre o resultado.
 
-**Evidência da Parte 0:** Tabela com doc_id, status e número de palavras de cada documento.
+**Evidência em `saidas.md`:** nome do bucket e dos prefixos, texto da política, justificativa de cada permissão e resultado do teste de acesso negado.
 
-### P1 — Chunking por seção
+### Parte 1: ingestão por evento
 
-1. Divida cada documento em chunks usando as seções marcadas com duas cerquilhas ("##"). Cada chunk recebe: doc_id, título do documento, nome da seção, status e texto da seção.
-2. O cabeçalho de cada documento (linha que começa com "Empresa:") não vira chunk. Ele já está representado em `metadados.csv`.
-3. Guarde os chunks em um DataFrame. Conte quantos chunks foram gerados no total e por documento.
+Faça a carga acontecer por evento, e não de forma manual.
 
-**Evidência da Parte 1:** Número total de chunks, número de chunks por documento e um exemplo completo de chunk (todos os campos).
+- Configure um evento do S3 que dispara uma função Lambda quando um arquivo chega à zona `raw`.
+- A função deve registrar os metadados do arquivo recebido, por exemplo nome, tamanho e data e hora, com log (registro de execução) no CloudWatch.
+- Envie `metadados.csv` e os 12 documentos do corpus para a zona `raw` e confirme o registro de cada arquivo.
+- Envie o mesmo arquivo uma segunda vez e mostre que o reprocessamento não duplica o resultado.
 
-### P2 — Indexação com TF-IDF
+**Evidência em `saidas.md`:** configuração do evento, trecho do log da execução e resultado do reprocessamento.
 
-1. Use `TfidfVectorizer` do scikit-learn para transformar o texto de todos os chunks em vetores.
-2. Decida e documente o pré-processamento: converter para minúsculas é obrigatório; remover acentos e remover stopwords em português são opcionais. Registre a decisão e o motivo em uma frase.
-3. Registre o tamanho do vocabulário resultante (número de colunas da matriz).
+### Parte 2: catálogo e consultas
 
-```python
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
+Torne os dados consultáveis.
 
-vetorizador = TfidfVectorizer(lowercase=True)
-matriz_chunks = vetorizador.fit_transform(df_chunks["texto"])
-print(matriz_chunks.shape)  # (numero_de_chunks, tamanho_do_vocabulario)
-```
+- Monte a tabela `documentos` a partir de `metadados.csv`, com as mesmas 7 colunas.
+- Monte a tabela `chunks` a partir dos documentos da zona `raw`: uma linha por seção de documento, com as colunas `doc_id`, `secao`, `texto` e `status`. O `status` vem de `metadados.csv`.
+- Grave as duas tabelas na zona `trusted` em formato Parquet. Particione a tabela `chunks` pela coluna `status`.
+- Registre as tabelas no Glue Data Catalog. Você pode usar um crawler.
+- Escreva e execute 3 consultas no Athena. Ao menos uma deve juntar as duas tabelas.
+- Execute uma mesma consulta com e sem o filtro de partição. Registre os dados varridos em cada caso e justifique a coluna de partição pelo padrão de consulta.
 
-**Evidência da Parte 2:** Forma da matriz (linhas por colunas) e a frase que documenta o pré-processamento escolhido.
+**Evidência em `saidas.md`:** nomes das tabelas e esquema, texto das 3 consultas com o resultado e os dados varridos medidos.
 
-### P3 — Recuperação top-k com regra de vigência
+### Parte 3: qualidade e reconciliação
 
-1. Escreva a função `buscar(pergunta, k=3)`. Ela transforma a pergunta com o mesmo vetorizador, calcula a similaridade do cosseno com todos os chunks e devolve os k chunks de maior score, com doc_id, seção, status e score.
-2. Aplique a regra de vigência: por padrão, a função só considera chunks de documentos com status igual a "vigente". Documentos revogados ficam fora do ranqueamento.
-3. Teste a função com as perguntas P01, P02 e P10 do gabarito e observe o resultado. Na P02, confirme que a POL-004 não aparece.
+Prove que o dado da zona `trusted` é confiável.
 
-**Evidência da Parte 3:** Para P01, P02 e P10, a lista dos 3 chunks retornados com doc_id, seção e score (duas casas decimais).
+- Aplique quatro verificações de qualidade: contagem de registros, valores nulos, duplicidade e schema (colunas e tipos).
+- Faça a reconciliação entre a zona `raw` e a zona `trusted`. A origem tem 12 documentos e 46 seções. Explique cada diferença de contagem.
+- Se uma verificação falhar, registre a falha e o tratamento aplicado.
 
-### P4 — Resposta extrativa e regra de não encontrado
+**Evidência em `saidas.md`:** resultado de cada verificação e tabela de reconciliação `raw` x `trusted`.
 
-1. Escreva a função `responder(pergunta)` que chama `buscar`, pega o chunk de maior score e monta a saída no Modelo de saída acessível.
-2. A RESPOSTA é o texto do chunk de maior score, copiado sem alteração. Não reescreva o texto da política.
-3. Defina um threshold. Se o maior score for menor que o threshold, a saída usa STATUS `nao_encontrado` e a mensagem padrão. Documente o valor escolhido e como você chegou nele (por exemplo, olhando os scores das perguntas com e sem resposta).
+### Parte 4: assistente no Bedrock
 
-**Evidência da Parte 4:** O valor do threshold com a justificativa em uma ou duas frases, e a saída completa (cinco campos) para P02 e P10.
+Migre o assistente do Desafio Bootcamp para resposta gerada.
 
-### P5 — Avaliação com o gabarito
+- Faça o assistente ler o corpus e o `metadados.csv` do bucket, e não do seu computador.
+- Altere a função `responder()` para gerar a resposta com um modelo do Amazon Bedrock liberado na sua conta, a partir do chunk (trecho) recuperado.
+- **Não altere a função `buscar()`.** A regra de vigência continua valendo: o documento revogado POL-004 fica fora do ranqueamento.
+- Mantenha o threshold (limiar de score). Abaixo dele, o assistente não chama o modelo e devolve `STATUS` `nao_encontrado`.
+- Mantenha o modelo de saída acessível, com os cinco campos.
+- Rode as 10 perguntas de `perguntas_gabarito.csv` nas duas versões: extrativa e gerada.
+- Monte uma tabela comparativa por pergunta. Registre a fidelidade ao documento. Para o nível mais alto da rubrica, registre também custo e latência (tempo de resposta).
+- Confirme que a pergunta P10, que não tem resposta no corpus, continua com `STATUS` `nao_encontrado` na versão gerada.
 
-1. Leia `perguntas_gabarito.csv`. Para cada uma das 10 perguntas, rode `buscar(pergunta, k=3)` e `responder(pergunta)`.
-2. Calcule Hit@1 e Hit@3: para cada pergunta com doc_esperado diferente de nao_encontrado, verifique se o doc_esperado é o primeiro resultado (Hit@1) e se está entre os 3 primeiros (Hit@3). Reporte a média das duas métricas sobre as 9 perguntas com resposta.
-3. Para a P10, verifique se o STATUS devolvido foi nao_encontrado. Reporte acerto ou erro.
-4. Escolha uma pergunta em que o assistente errou ou ficou perto do threshold e explique, em até 5 linhas, por que isso aconteceu e o que você tentaria para corrigir.
+**Evidência em `saidas.md`:** saída das 10 perguntas nas duas versões e tabela comparativa.
 
-**Evidência da Parte 5:** Tabela com pergunta_id, doc_esperado, doc_retornado_1, score, STATUS e acerto (sim ou não); os valores de Hit@1 e Hit@3; e a análise de erro.
+### Parte 5: custo e operação
 
-> **Stretch opcional — geração com modelo local**
-> Esta parte é opcional. Ela não entra na média. Quem não fizer não perde pontos. Quem não puder instalar um modelo local não é prejudicado.
->
-> **Opção A:** substitua a resposta extrativa da Parte 4 por uma resposta gerada por um modelo de linguagem que rode na sua máquina (por exemplo, via Ollama com um modelo aberto de pequeno porte). O prompt deve receber apenas os chunks recuperados e deve instruir o modelo a responder somente com base neles e a manter a citação da FONTE. Nenhuma chave de API é usada.
->
-> **Opção B:** compare TF-IDF com BM25 (rank_bm25) nas mesmas 10 perguntas e reporte Hit@1 e Hit@3 para os dois métodos, com uma conclusão de até 5 linhas.
->
-> **Evidência do Stretch:** mesma estrutura da Parte 5, indicando qual opção foi feita.
+Mostre que o custo é conhecido e que o ambiente está sob controle.
 
----
+- Faça a estimativa de custo mensal no AWS Pricing Calculator. Registre as premissas de uso que você adotou.
+- Indique onde ficam os logs de cada componente.
+- Ao terminar, remova os recursos que não precisam continuar ativos e registre o que foi removido.
 
-## 06. Acesso à API key
+**Evidência em `saidas.md`:** premissas e valor da estimativa, localização dos logs e lista de recursos removidos.
 
-Não há chave de API neste desafio. O programa não fornece chave e nenhuma etapa obrigatória exige acesso a serviço de nuvem, plataforma de modelos ou conta em site de terceiros. Todo o processamento obrigatório (Partes 0 a 5) acontece com pandas e scikit-learn na sua máquina.
+### Stretch (opcional)
 
-O Stretch com modelo local também não usa chave. Ele exige apenas instalar um programa e baixar um modelo aberto. Se sua máquina não suportar, escolha a Opção B do Stretch ou não faça o Stretch.
+Configure um guardrail no Amazon Bedrock e teste com 3 perguntas fora do escopo das políticas internas. Registre cada pergunta, o resultado e o ajuste feito. O Stretch recebe nota de 0 a 5 e não entra na média.
 
 ---
 
-## 07. Sugestão de organização
+## 6. O que entregar
 
-| Dia | O que fazer |
-|---|---|
-| 22/09 (terça) | Participar da apresentação. Baixar os insumos. Fazer a Parte 0. |
-| 23/09 (quarta) | Fazer a Parte 1. Anotar dúvidas para o tira-dúvidas. |
-| 24/09 (quinta) | Participar do tira-dúvidas, das 10:00 às 11:30. Fazer a Parte 2. |
-| 25/09 (sexta) | Fazer a Parte 3. |
-| 26/09 e 27/09 (fim de semana) | Descanso. Se quiser adiantar, fazer a Parte 4. |
-| 28/09 (segunda) | Fazer as Partes 4 e 5. Montar o arquivo saidas.md. |
-| 29/09 (terça) | Escrever a reflexão. Revisar a entrega. Enviar na AI/R Learning antes das 23h59. |
+Faça um único envio no AI/R Learning com o link do Pull Request. O repositório deve conter:
 
----
+1. `README.md` com as decisões tomadas, o custo estimado e a seção **Como usei IA**.
+2. `saidas.md` com a evidência em texto de cada Parte, na ordem das Partes.
+3. `reflexao.md` com a reflexão por escrito.
+4. Código, política IAM e consultas SQL.
 
-## 08. O que entregar
+### Estrutura sugerida do repositório
 
-Um único arquivo `.zip` enviado na AI/R Learning, nomeado `Desafio_Bootcamp_SEP26_SeuNome.zip`, contendo:
+- `README.md`
+- `saidas.md`
+- `reflexao.md`
+- `infra/` (política IAM e configurações)
+- `src/` (função Lambda e script do assistente)
+- `sql/` (consultas do Athena)
 
-1. **Código:** um notebook `.ipynb` ou um ou mais arquivos `.py` com as funções `buscar` e `responder`. O código deve rodar do início ao fim sem intervenção.
-2. **saidas.md:** arquivo de texto com as evidências das Partes 0 a 5, na ordem, com o título de cada Parte. Se fez o Stretch, adicione a seção correspondente no fim.
-3. **reflexao.md:** arquivo de texto com a reflexão por escrito (veja abaixo).
+### Como usei IA
 
-Não inclua a pasta corpus nem os arquivos CSV originais no zip. A banca já tem os insumos.
-
-### Reflexão por escrito
-
-Escreva entre 150 e 300 palavras respondendo às três perguntas abaixo, em português, em texto corrido ou em tópicos:
-
-1. Por que o assistente precisa citar a FONTE e o que aconteceria em uma empresa real se ele respondesse sem citar?
-2. Qual foi a decisão mais difícil entre chunking, pré-processamento e threshold, e como você a tomou?
-3. Se você tivesse acesso a um LLM, o que mudaria na Parte 4 e que novo risco apareceria?
+Descreva o que você pediu à ferramenta de IA em cada Parte e como validou o resultado. Registre ao menos uma sugestão da IA que você aceitou e ao menos uma que você rejeitou, com o motivo.
 
 ---
 
-## 09. Regras
+## 7. Reflexão por escrito
 
-- O desafio é individual. Você pode conversar com colegas sobre conceitos, mas o código e os textos entregues devem ser seus.
-- Use IA com responsabilidade e de modo assistivo, para um melhor aproveitamento do nosso programa.
-- O prazo é único: 29/09/2026, 23h59. Não há segundo prazo. Envios parciais são aceitos e avaliados pelo que contêm.
-- A RESPOSTA nas Partes 0 a 5 deve ser extrativa. Reescrever o texto da política com suas palavras nessas Partes conta como não cumprimento da Parte 4.
-- Não altere os arquivos do corpus nem o gabarito. Se encontrar um erro nos insumos, registre no saidas.md e continue.
-- Bibliotecas permitidas nas Partes obrigatórias: pandas, scikit-learn, rank_bm25 e biblioteca padrão do Python. Outras bibliotecas só no Stretch.
+Responda em texto corrido, em `reflexao.md`:
+
+1. Qual decisão técnica você mudaria se fizesse o desafio de novo? Por quê?
+2. Em qual pergunta de `perguntas_gabarito.csv` a resposta gerada foi pior que a extrativa? O que explica a diferença?
+3. Qual permissão você removeu ou reduziu durante o desafio? O que mudou?
 
 ---
 
-## 10. Resumo da rubrica
+## 8. Regras
 
-Seis dimensões, cada uma de 1 a 5. A Média das seis dimensões é a Nota Técnica do desafio. O Stretch é avaliado à parte.
+- A entrega é individual.
+- O prazo é único para toda a turma. Desafio não entregue recebe nota 0.
+- A reentrega é voluntária e não altera a nota. A devolutiva é enviada em até 7 dias corridos.
+- Use somente dados sintéticos. Não use dados reais de pessoas nem de empresas.
+- Use somente as ferramentas de IA liberadas para a turma. Todo uso de IA deve ser registrado na seção **Como usei IA**.
+- O assistente responde somente pelo corpus e pelos documentos vigentes. Pergunta sem resposta no corpus recebe `STATUS` `nao_encontrado`.
 
-| Dimensão | 1 (Insuficiente) | 3 (Adequado) | 5 (Exemplar) |
+---
+
+## 9. Resumo da rubrica
+
+Cada dimensão recebe nota de 1 a 5. Os níveis 2 e 4 são intermediários. A nota final é a média das 6 dimensões multiplicada por 20, em escala de 0 a 100. O mínimo é 80, que corresponde à média 4,0.
+
+| Dimensão | 1 (insuficiente) | 3 (adequado) | 5 (exemplar) |
 |---|---|---|---|
-| **1. Setup e organização do código** | Código não roda ou não lê o corpus completo. | Código roda do início ao fim; leitura dos 12 documentos correta; Evidência da Parte 0 presente. | Além do 3: funções separadas e nomeadas, comentários curtos, nenhuma repetição desnecessária. |
-| **2. Chunking** | Chunks não seguem as seções ou perdem campos (doc_id, seção, status). | Um chunk por seção, com todos os campos; contagem correta. | Além do 3: cabeçalho excluído dos chunks; exemplo de chunk completo e legível; observação sobre tamanhos. |
-| **3. Indexação e recuperação** | buscar não funciona ou ignora a regra de vigência. | TF-IDF aplicado; buscar devolve top-k com scores; POL-004 excluída do ranqueamento. | Além do 3: pré-processamento documentado com motivo; evidências de P01, P02 e P10 completas e coerentes. |
-| **4. Resposta e citação de fonte** | Saída fora do modelo acessível, sem FONTE ou com texto reescrito. | Cinco campos corretos; resposta extrativa; FONTE com doc_id e seção; threshold definido. | Além do 3: threshold justificado com base nos scores observados; P10 tratada corretamente como nao_encontrado. |
-| **5. Avaliação e métricas** | Sem tabela de avaliação ou métricas incorretas. | Tabela das 10 perguntas; Hit@1 e Hit@3 calculados sobre as 9 perguntas com resposta; P10 verificada. | Além do 3: análise de erro específica, com causa plausível e proposta de correção testável. |
-| **6. Reflexão por escrito** | Ausente ou fora do tema. | Responde às três perguntas dentro do limite de palavras. | Além do 3: conecta as decisões técnicas a riscos reais de uso do assistente em uma empresa. |
+| 1. Ambiente e segurança | Recursos criados sem política IAM ou com permissão total. | Bucket em zonas e política IAM mínima documentada. | Além do 3: justificativa de cada permissão e evidência de teste de acesso negado. |
+| 2. Ingestão por evento | Carga manual ou sem registro. | Evento S3 dispara Lambda que registra metadados. | Além do 3: reprocessamento idempotente demonstrado. |
+| 3. Catálogo e consulta | Tabelas não catalogadas ou consultas falham. | Tabelas no Glue e 3 consultas Athena corretas. | Além do 3: particionamento justificado por dados varridos medidos. |
+| 4. Qualidade e reconciliação | Sem verificação de qualidade. | Quatro verificações e reconciliação raw x trusted. | Além do 3: falha de qualidade detectada e tratada com registro. |
+| 5. Assistente no Bedrock | Saída fora do modelo acessível ou sem FONTE. | Geração via Bedrock com FONTE e STATUS; pergunta sem resposta tratada como não encontrada. | Além do 3: comparação extrativo x gerado com custo e latência. |
+| 6. Documentação, custo e uso de IA | README ausente ou sem Como usei IA. | README com decisões, custo estimado e Como usei IA. | Além do 3: trade-offs (escolhas com perdas e ganhos) explícitos e rejeição de sugestão da IA justificada. |
 
-> **Bônus Stretch:** Avaliado de 0 a 5, sem somar à média, mas com feedback qualitativo sobre a entrega.
-
----
-
-## 11. Onde está a maior dificuldade
-
-A parte mais difícil deste desafio não é o código. É definir o threshold. Um valor alto demais faz o assistente dizer que não encontrou informações que existem. Um valor baixo demais faz o assistente responder com um trecho errado quando a pergunta não tem resposta, como na P10. Não existe valor certo de antemão: você precisa olhar os scores das 10 perguntas e escolher com base neles.
-
-A segunda dificuldade é o pré-processamento em português. Palavras como "quantos", "posso" e "qual" aparecem em quase toda pergunta e podem puxar chunks errados. Testar com e sem stopwords ajuda a entender o efeito.
-
-A terceira é a regra de vigência. Ela parece simples, mas é o que separa um assistente útil de um assistente que dá informação desatualizada com confiança. Em uma empresa real, esse erro tem consequências.
+**Stretch:** nota de 0 a 5, registrada à parte. Não entra na média.
 
 ---
 
-**Entrega até 29/09/2026, 23h59, na AI/R Learning.**
-Prazo único para toda a turma · Upload individual
+## 10. Onde está a maior dificuldade
+
+- **Menor privilégio.** O caminho mais rápido é conceder permissão ampla. A rubrica pede o contrário: permissão mínima, justificada e testada.
+- **Idempotência.** Enviar o mesmo arquivo duas vezes não pode duplicar o resultado. Pense nisso antes de escrever a função.
+- **Reconciliação.** Uma diferença de contagem entre raw e trusted precisa de explicação escrita, e não apenas de um número.
+- **Fidelidade da resposta gerada.** O modelo pode escrever uma frase plausível que o documento não sustenta. Compare cada resposta com o trecho da fonte.
+- **Custo.** Recursos esquecidos continuam gerando custo. Registre o que você criou e o que removeu.

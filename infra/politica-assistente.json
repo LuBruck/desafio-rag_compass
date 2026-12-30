@@ -1,0 +1,45 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "LerTabelas",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": [
+        "arn:aws:s3:::${BUCKET}/trusted/documentos/documentos.parquet",
+        "arn:aws:s3:::${BUCKET}/trusted/chunks/status=vigente/chunks.parquet"
+      ]
+    },
+    {
+      "Sid": "InvocarModelo",
+      "Effect": "Allow",
+      "Action": "bedrock:InvokeModel",
+      "Resource": "arn:aws:bedrock:${REGIAO}::foundation-model/${MODELO}",
+      "Condition": {
+        "StringEquals": {
+          "bedrock:GuardrailIdentifier": "${GUARDRAIL_ARN}:${GUARDRAIL_VERSAO}"
+        }
+      }
+    },
+    {
+      "Sid": "AplicarGuardrail",
+      "Effect": "Allow",
+      "Action": "bedrock:ApplyGuardrail",
+      "Resource": [
+        "${GUARDRAIL_ARN}",
+        "arn:aws:bedrock:us-east-1:${ID_CONTA}:guardrail-profile/us.guardrail.v1:0",
+        "arn:aws:bedrock:us-east-2:${ID_CONTA}:guardrail-profile/us.guardrail.v1:0",
+        "arn:aws:bedrock:us-west-2:${ID_CONTA}:guardrail-profile/us.guardrail.v1:0"
+      ]
+    },
+    {
+      "Sid": "EscreverLogsDaFuncao",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:${REGIAO}:${ID_CONTA}:log-group:/aws/lambda/${FUNCAO}:*"
+    }
+  ]
+}

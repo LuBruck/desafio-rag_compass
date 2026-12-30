@@ -9,6 +9,9 @@ wheels/
 # Virtual environments
 .venv
 
+# Variaveis de ambiente locais (nome do bucket, perfil AWS)
+.env
+
 # Jupyter
 .ipynb_checkpoints/
 
@@ -19,3 +22,12 @@ duvidas.md
 
 #claude
 .claude/plans
+# Registro bruto de uso de IA (pode conter dados sensiveis)
+docs/uso_ia.md
+
+# Terraform: o state e o plano salvo contêm o ID da conta (o .terraform.lock.hcl é versionado)
+infra/.terraform/
+infra/build/
+*.tfstate
+*.tfstate.*
+*.tfplan
