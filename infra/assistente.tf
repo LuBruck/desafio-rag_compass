@@ -21,6 +21,9 @@ resource "aws_iam_role_policy" "assistente" {
     ID_CONTA = data.aws_caller_identity.atual.account_id
     FUNCAO   = local.funcao_assistente
     MODELO   = var.modelo_id
+
+    GUARDRAIL_ARN    = aws_bedrock_guardrail.assistente.guardrail_arn
+    GUARDRAIL_VERSAO = aws_bedrock_guardrail_version.assistente.version
   })
 }
 
@@ -59,8 +62,10 @@ resource "aws_lambda_function" "assistente" {
 
   environment {
     variables = {
-      BUCKET    = aws_s3_bucket.dados.id
-      MODELO_ID = var.modelo_id
+      BUCKET           = aws_s3_bucket.dados.id
+      MODELO_ID        = var.modelo_id
+      GUARDRAIL_ID     = aws_bedrock_guardrail.assistente.guardrail_id
+      GUARDRAIL_VERSAO = aws_bedrock_guardrail_version.assistente.version
     }
   }
 

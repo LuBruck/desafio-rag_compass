@@ -102,6 +102,7 @@ Os preços do Bedrock vieram da lista pública de preços da AWS para `us-east-1
 - 29/12/2026, na revisão do código: `comparar.py` só conferia o `STATUS` e a `FONTE` esperados na versão extrativa. Passou a conferir as duas versões, e uma recusa indevida do modelo agora aparece como divergência. O resultado registrado não muda: as 9 respostas geradas deram `encontrado`.
 - 29/12/2026, depois do fechamento: a função deixou de ler a partição revogada (D7), por proposta do usuário. A ADR-011 deixa de valer na Lambda e continua no assistente local. Nas 10 perguntas e na do dentista, a fonte e o status não mudaram. A redação da P06 mudou, e o usuário a julgou fiel. As demais respostas são idênticas, e o julgamento anterior foi mantido. Medianas da versão gerada: leitura de 107 para 80 ms e total de 459 para 440 ms, com uma só medição por pergunta.
 - 29/12/2026, na mesma correção: o `apply` e os testes na AWS foram rodados pela IA, com autorização do usuário para cada etapa. A regra do projeto é o usuário rodar.
+- 30/12/2026, no stretch: a chamada ao modelo passou a usar um guardrail, e a pergunta vai em um bloco separado do trecho. As evidências desta Parte são anteriores a isso. Veja `docs/partes/stretch.md`.
 
 Para a questão 2 de `reflexao.md`: o usuário apontou a P02 como a resposta gerada pior que a extrativa, porque omite os dias presenciais obrigatórios e pode confundir quem pergunta.
 

@@ -36,12 +36,20 @@ def handler(evento: dict[str, Any], contexto: object) -> dict[str, Any]:
     assert pergunta.splitlines() == [pergunta], "pergunta com quebra de linha"
     assert versao in VERSOES, f"versao deve ser uma de {VERSOES}"
     bucket, modelo_id = os.environ["BUCKET"], os.environ["MODELO_ID"]
+    guardrail_id, guardrail_versao = os.environ["GUARDRAIL_ID"], os.environ["GUARDRAIL_VERSAO"]
 
-    medidas = {"tokens_entrada": 0, "tokens_saida": 0, "latencia_modelo_ms": None}
+    medidas = {
+        "tokens_entrada": 0,
+        "tokens_saida": 0,
+        "latencia_modelo_ms": None,
+        "guardrail_interveio": False,
+    }
 
     def gerar(pergunta: str, trecho: str) -> str:
         cliente_bedrock = boto3.client("bedrock-runtime")
-        texto, do_modelo = gerar_resposta(cliente_bedrock, modelo_id, pergunta, trecho)
+        texto, do_modelo = gerar_resposta(
+            cliente_bedrock, modelo_id, guardrail_id, guardrail_versao, pergunta, trecho
+        )
         medidas.update(do_modelo)
         return texto
 

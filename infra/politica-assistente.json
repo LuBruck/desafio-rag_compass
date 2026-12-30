@@ -14,7 +14,23 @@
       "Sid": "InvocarModelo",
       "Effect": "Allow",
       "Action": "bedrock:InvokeModel",
-      "Resource": "arn:aws:bedrock:${REGIAO}::foundation-model/${MODELO}"
+      "Resource": "arn:aws:bedrock:${REGIAO}::foundation-model/${MODELO}",
+      "Condition": {
+        "StringEquals": {
+          "bedrock:GuardrailIdentifier": "${GUARDRAIL_ARN}:${GUARDRAIL_VERSAO}"
+        }
+      }
+    },
+    {
+      "Sid": "AplicarGuardrail",
+      "Effect": "Allow",
+      "Action": "bedrock:ApplyGuardrail",
+      "Resource": [
+        "${GUARDRAIL_ARN}",
+        "arn:aws:bedrock:us-east-1:${ID_CONTA}:guardrail-profile/us.guardrail.v1:0",
+        "arn:aws:bedrock:us-east-2:${ID_CONTA}:guardrail-profile/us.guardrail.v1:0",
+        "arn:aws:bedrock:us-west-2:${ID_CONTA}:guardrail-profile/us.guardrail.v1:0"
+      ]
     },
     {
       "Sid": "EscreverLogsDaFuncao",

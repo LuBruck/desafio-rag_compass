@@ -43,6 +43,8 @@ DOCUMENTOS = "trusted/documentos/documentos.parquet"
 VIGENTES = "trusted/chunks/status=vigente/chunks.parquet"
 DENTISTA = "O plano de saúde cobre dentista?"
 MODELO = "modelo-simulado"
+GUARDRAIL = "guardrail-simulado"
+GUARDRAIL_VERSAO = "1"
 
 
 class Memoria(io.BytesIO):
@@ -100,9 +102,15 @@ class S3Falso:
 class BedrockFalso:
     """Confere o pedido e responde com o texto que `responda(pergunta, trecho)` devolver."""
 
-    def __init__(self, responda: Callable[[str, str], str], motivo: str = "end_turn") -> None:
+    def __init__(
+        self,
+        responda: Callable[[str, str], str],
+        motivo: str = "end_turn",
+        tokens: tuple[int, int] = (300, 60),
+    ) -> None:
         self.responda = responda
         self.motivo = motivo
+        self.tokens = tokens
         self.chamadas: list[tuple[str, str]] = []
 
     def converse(
@@ -111,20 +119,27 @@ class BedrockFalso:
         system: list[dict[str, str]],
         messages: list[dict[str, Any]],
         inferenceConfig: dict[str, Any],
+        guardrailConfig: dict[str, str],
     ) -> dict[str, Any]:
         assert modelId == MODELO, modelId
         assert system == [{"text": INSTRUCAO_MODELO}], system
         assert inferenceConfig == {"maxTokens": 300, "temperature": 0}, inferenceConfig
         assert len(messages) == 1 and messages[0]["role"] == "user", messages
-        texto = messages[0]["content"][0]["text"]
-        assert texto.startswith("Trecho:\n"), texto
-        trecho, pergunta = texto.removeprefix("Trecho:\n").split("\n\nPergunta:\n")
+        assert guardrailConfig == {
+            "guardrailIdentifier": GUARDRAIL,
+            "guardrailVersion": GUARDRAIL_VERSAO,
+        }, guardrailConfig
+        primeiro, segundo = messages[0]["content"]
+        texto, pergunta = primeiro["text"], segundo["guardContent"]["text"]["text"]
+        assert set(primeiro) == {"text"} and set(segundo) == {"guardContent"}, messages
+        assert texto.startswith("Trecho:\n") and texto.endswith("\n\nPergunta:\n"), texto
+        trecho = texto.removeprefix("Trecho:\n").removesuffix("\n\nPergunta:\n")
         assert trecho in set(df_vigentes["texto"]), trecho
         self.chamadas.append((pergunta, trecho))
         return {
             "stopReason": self.motivo,
             "output": {"message": {"content": [{"text": self.responda(pergunta, trecho)}]}},
-            "usage": {"inputTokens": 300, "outputTokens": 60},
+            "usage": {"inputTokens": self.tokens[0], "outputTokens": self.tokens[1]},
             "metrics": {"latencyMs": 500},
         }
 
@@ -281,6 +296,7 @@ def verificar_medidas_e_log() -> None:
         "latencia_indice_ms",
         "latencia_total_ms",
         "primeira_execucao",
+        "guardrail_interveio",
     }
     handler._primeira_execucao = True
     captura.linhas.clear()
@@ -299,6 +315,28 @@ def verificar_medidas_e_log() -> None:
         assert set(registro) == chaves | {"versao", "status"}, registro
         assert registro["versao"] == versao, registro
     print("ok: medidas com as chaves previstas, primeira_execucao só na primeira, log sem a pergunta")
+
+
+def verificar_guardrail() -> None:
+    score = campos(invocar(DENTISTA, "extrativa")["saida"])["score"]
+    mensagem = "Assunto fora das políticas internas."
+    # Bloqueio na entrada (o modelo não é chamado) e na saída (os tokens já foram gastos).
+    for tokens in ((0, 0), (300, 60)):
+        bloqueio = BedrockFalso(lambda p, t: mensagem, "guardrail_intervened", tokens)
+        captura.linhas.clear()
+        retorno = invocar(DENTISTA, "gerada", bloqueio)
+        saida, medidas = retorno["saida"], retorno["medidas"]
+        assert len(saida.splitlines()) == 5 and mensagem not in saida, saida
+        assert f"RESPOSTA: {MSG_NAO_ENCONTRADO}\n" in saida, saida
+        assert campos(saida) == {"fonte": "nenhuma", "score": score, "status": "nao_encontrado"}, saida
+        assert (medidas["tokens_entrada"], medidas["tokens_saida"]) == tokens, medidas
+        assert medidas["guardrail_interveio"] is True, medidas
+        assert len(captura.linhas) == 1 and "dentista" not in captura.linhas[0], captura.linhas
+        assert json.loads(captura.linhas[0])["guardrail_interveio"] is True, captura.linhas
+    recusa = invocar(DENTISTA, "gerada", BedrockFalso(lambda p, t: "SEM_RESPOSTA"))
+    assert recusa["medidas"]["guardrail_interveio"] is False, recusa
+    assert invocar(DENTISTA, "extrativa")["medidas"]["guardrail_interveio"] is False
+    print("ok: guardrail na entrada e na saída -> nao_encontrado, tokens contados, medida no retorno e no log; recusa e extrativa dão False")
 
 
 class LambdaFalsa:
@@ -350,10 +388,13 @@ def verificar_comparacao() -> None:
 if __name__ == "__main__":
     os.environ["BUCKET"] = "simulado"
     os.environ["MODELO_ID"] = MODELO
+    os.environ["GUARDRAIL_ID"] = GUARDRAIL
+    os.environ["GUARDRAIL_VERSAO"] = GUARDRAIL_VERSAO
     verificar_gabarito()
     verificar_marcador()
     verificar_formato_e_falhas_do_modelo()
     verificar_entrada_invalida()
     verificar_tabelas_discordantes()
     verificar_medidas_e_log()
+    verificar_guardrail()
     verificar_comparacao()
